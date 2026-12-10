@@ -124,3 +124,31 @@ test('a new authority refuses a malformed hunt before changing any other subsyst
   assert.equal(host.restoreWorldState(bad), false);
   assert.deepEqual(host.exportWorldState(), old);
 });
+
+test('sustained combat retries a refused outbound strike without spending an extra arrow', () => {
+  let now = 100000;
+  let attempts = 0;
+  const archer = createGame({ storage: null, now: () => now, identity: 'hunter' });
+  const c = archer.createCharacter({ name: 'Hunter', template: 'ranger' }).character;
+  const steward = createGame({ storage: null, now: () => now });
+  Object.assign(c, near(giant, 1));
+  archer.setWorldAuthority(false, (intent) => {
+    attempts++;
+    if (attempts === 1) return false;
+    return steward.applyWorldIntent(intent, 'hunter', { ...c, characterId: c.id });
+  });
+  archer.applySharedWorld(steward.getSharedWorld());
+  const arrows = c.inventory.arrow;
+  assert.equal(archer.act('attack', { id: giant.id }).ok, false);
+  assert.equal(c.inventory.arrow, arrows);
+  for (let i = 0; i < 22; i++) {
+    now += 100;
+    archer.step(100);
+    archer.applySharedWorld(steward.getSharedWorld());
+  }
+  const quarry = steward.getSharedWorld().hunts[0];
+  assert.equal(attempts, 2);
+  assert.equal(quarry.fighters[0].beat, 1);
+  assert.equal(c.inventory.arrow, arrows - 1);
+  assert.ok(quarry.hp < giant.hp);
+});

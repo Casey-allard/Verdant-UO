@@ -7,8 +7,7 @@ export const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_RECORD_BYTES = 1024 * 1024;
 
 export async function createBackup(session, record) {
-  validateCharacterRecord(record);
-  const snapshot = JSON.stringify(record);
+  const snapshot = JSON.stringify(validateCharacterRecord(record));
   if (new TextEncoder().encode(snapshot).length > MAX_RECORD_BYTES)
     throw new Error('This character exceeds the backup file limit.');
   // Stitch canonical JSON accepts integer numbers; carry the game save as a string so decimal skills keep their precision.

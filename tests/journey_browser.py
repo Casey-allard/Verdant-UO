@@ -44,6 +44,9 @@ def check_journey(url):
         workshop = p.locator('button[data-contract^="greyhaven.work:"][data-contract-action="acceptContract"]')
         workshop.click()
         p.get_by_role('button',name='Close dialog').click()
+        p.locator('#chat-text').fill('Mara, rumor?')
+        p.locator('#chat-text').press('Enter')
+        expect(p.locator('#log-lines')).to_contain_text('glass-hearted sentinel')
         atlas('landmarks','orchard-tree','go')
         expect(p.locator('#log-lines')).to_contain_text('Timber',timeout=25000)
         p.get_by_role('tab',name='Craft',exact=True).click()
@@ -86,7 +89,7 @@ def check_journey(url):
         p.locator('#play [data-open=contracts], #play [data-open=commissions]').first.click()
         expect(p.locator('#dialog-content')).to_contain_text('1 completed')
         assert not faults, faults
-        print('PASS: regional atlas, paid workshop order, overland carriage and sealed restore at destination')
+        print('PASS: regional atlas, local NPC rumor, paid workshop order, overland carriage and sealed restore at destination')
         browser.close()
 
 

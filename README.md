@@ -1,6 +1,6 @@
 # Shards of Verdant
 
-[Play Shards of Verdant on GitHub Pages](https://casey-allard.github.io/Verdant-UO/)
+[Play Shards of Verdant](https://casey-allard.github.io/Verdant-UO/) · [Open the world atlas](https://casey-allard.github.io/Verdant-UO/#atlas)
 
 **The Open Marches** is a browser RPG inspired by the 1999 Second Age of Ultima Online. The world spans 1,024 × 1,024 tiles. Greyhaven Harbor occupies its original corner, and its roads now lead across the continent. All twelve settlements can be starting towns. Eleven have mainland approaches on foot and Starfall Quay lies across the strait.
 
@@ -27,13 +27,15 @@
 
 Beyond the roads, 731 habitats contain 2,008 wilderness actors and resources across eleven biomes. The atlas names 28 wilderness destinations. Some are lairs with a single shared boss. Others hold flocks, quarries, camps, groves and reagent beds that travelers can find on foot. Four shared field hunts reward each eligible contributor.
 
+In a settlement, stand beside a citizen and type **rumor**, **job** or **hunt** in the travel journal. You can address a person by name. At the counter, **vendor buy**, **bank** or **train** opens the matching service. The world runs on a shared 24-minute day with regional weather. Click its clock to toggle weather effects.
+
 Other livelihoods include carrying freight between markets, hunting bounties, smithing, tailoring, fishing, animal taming and treasure hunting. Equipment is worn on an interactive paperdoll. Fifteen spells span eight circles, including Mark, Recall and Gate Travel.
 
 ## What is shared
 
 Stitch authenticates travelers and carries positions, speech, party and guild actions, trades, resource claims and encounters. An elected browser coordinates the ordinary public shard while players are connected. The optional pinned **realm steward** runs the same rules and writes shared world changes to disk across player departures and operator restarts. Running a persistent realm requires an operator machine. GitHub Pages hosts the public browser client. Players can register cottages, invite guests to enter and trade at the door. The owner’s private lockbox, personal character record, inventory and bank balances are saved in the owner’s browser.
 
-[World expansion plan and playable milestones](docs/world-expansion-plan.md) · [Classic design and historical references](docs/classic-design.md) · [Stitch architecture](docs/stitch.md) · [Run a persistent realm](docs/steward.md) · [Player exchange and recovery](docs/player-trade.md)
+[Travel, markets and field hunts](docs/travel-commerce-hunts.md) · [World expansion plan and playable milestones](docs/world-expansion-plan.md) · [Classic design and historical references](docs/classic-design.md) · [Stitch architecture](docs/stitch.md) · [Run a persistent realm](docs/steward.md) · [Player exchange and recovery](docs/player-trade.md)
 
 ## Models and virtual hardware
 

@@ -53,7 +53,19 @@ export function mountPartyPanel(container, session, game) {
   };
   let previous = '';
   function paint() {
-    const { phase, member, members, marker, travellers, isLeader, leaderId, pending, count } = party.state();
+    const {
+      phase,
+      member,
+      members,
+      marker,
+      travellers,
+      isLeader,
+      canInvite,
+      leaderId,
+      pending,
+      count,
+      capacity,
+    } = party.state();
     const rendered = JSON.stringify([phase, member, members, marker, travellers, leaderId, pending, count]);
     if (previous === rendered) return;
     previous = rendered;
@@ -79,7 +91,9 @@ export function mountPartyPanel(container, session, game) {
         element(
           'p',
           count +
-            ' of 5 adventurers · ' +
+            ' of ' +
+            capacity +
+            ' adventurers · ' +
             (isLeader
               ? 'You lead this party.'
               : (members.find((m) => m.id === leaderId)?.name || 'A companion') + ' leads this party.'),
@@ -107,7 +121,7 @@ export function mountPartyPanel(container, session, game) {
         targets.append(option);
       }
       if (chosen) targets.value = chosen;
-      if (isLeader && count < 5) {
+      if (canInvite) {
         if (pending)
           actions.append(
             element('span', 'Waiting for ' + pending.name + ' to accept.'),

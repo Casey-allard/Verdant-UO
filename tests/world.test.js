@@ -143,3 +143,51 @@ test('the five new dungeon entry courts and station chambers are connected insid
       assert.ok(seen.has(d.x + dx + ',' + (d.y + dy)), `${d.name} chamber ${dx},${dy}`);
   }
 });
+
+test('the eleven settlement courts have different landmarks and walkable routes to both outer neighborhoods', async () => {
+  const { townPlans } = await import('../src/town-plans.js');
+  const { getChunk } = await import('../src/map.js');
+  const landmarks = new Set();
+  for (const t of SETTLEMENTS.slice(1)) {
+    const plan = townPlans[t.id],
+      [kind, dx, dy] = plan.main;
+    const x = t.x + dx,
+      y = t.y + dy,
+      chunk = getChunk(x >> 6, y >> 6);
+    assert.ok(
+      chunk.buildings.some((b) => b.kind === kind && b.x === x && b.y === y),
+      t.name + ' centerpiece',
+    );
+    landmarks.add(kind);
+    const queue = [[t.x, t.y]],
+      reached = new Set([t.x + ',' + t.y]);
+    for (let i = 0; i < queue.length; i++) {
+      const [a, b] = queue[i];
+      for (const [ax, ay] of [
+        [a + 1, b],
+        [a - 1, b],
+        [a, b + 1],
+        [a, b - 1],
+      ]) {
+        const k = ax + ',' + ay;
+        if (Math.abs(ax - t.x) > 18 || Math.abs(ay - t.y) > 18 || reached.has(k) || !canWalk(ax, ay))
+          continue;
+        reached.add(k);
+        queue.push([ax, ay]);
+      }
+    }
+    for (const [wx, wy] of plan.quarters) {
+      assert.ok(Math.max(Math.abs(wx), Math.abs(wy)) >= 9);
+      assert.ok(reached.has(t.x + wx + ',' + (t.y + wy)), t.name + ' ward ' + wx + ',' + wy);
+    }
+    for (const e of mapEntities.filter(
+      (e) =>
+        e.id.startsWith(t.id + '-') &&
+        ['banker', 'healer', 'trainer', 'vendor', 'loom', 'forge', 'mooring'].includes(e.kind) &&
+        !e.wild,
+    )) {
+      assert.ok(reached.has(e.x + ',' + e.y), e.name + ' accessible from plaza');
+    }
+  }
+  assert.equal(landmarks.size, 11);
+});

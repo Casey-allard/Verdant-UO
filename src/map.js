@@ -2,6 +2,7 @@ import * as old from './greyhaven-map.js';
 import { sectorOf } from './kernel.js';
 import { buildWilds } from './wilds.js';
 import { FIELD_BOSSES } from './field-bosses.js';
+import { townPlans, courtFloor, civicArt } from './town-plans.js';
 import {
   WORLD_SIZE,
   CHUNK_SIZE,
@@ -146,7 +147,7 @@ function add(id, kind, name, x, y, town, species) {
   return e;
 }
 for (const t of SETTLEMENTS.slice(1)) {
-  // The six named services share an accessible court around each settlement anchor.
+  // Keep the six original terminals in their saved locations as the neighborhoods grow.
   for (const [kind, name, dx, dy] of [
     ['vendor', 'Outfitter', -3, 0],
     ['banker', 'Treasurer', 3, 0],
@@ -352,40 +353,85 @@ function prop(kind, x, y, variant = 0, solid = false) {
 }
 for (const p of old.scenery) append(propsByChunk, p);
 for (const b of old.buildings) append(buildingsByChunk, b);
+// Market architecture uses two independent side streets per town, joining the main plaza at
+// different angles. Paving suppresses natural obstacles, while historic roads and piers take priority.
+const wardStreets = new Set();
 for (const t of SETTLEMENTS.slice(1)) {
-  const roof =
-    { tundra: 'frost', desert: 'ocher', volcanic: 'ash', marsh: 'moss', autumn: 'russet', island: 'ocher' }[
-      t.biome
-    ] || 'slate';
-  const plan = [
-    [-4, -4, 3, 2, 'inn'],
-    [6, -5, 3, 2, 'smith'],
-    [7, 3, 2, 3, 'bank'],
-    [-7, 5, 2, 2, 'weaver'],
-    [1, -7, 2, 2, 'chapel'],
-    [4, 8, 2, 2, 'watch'],
-    [-7, -1, 2, 2, 'cottage'],
-    [-4, 9, 2, 2, 'dockhouse'],
-    [10, -2, 2, 2, 'cottage'],
-    [-9, -7, 2, 2, 'watch'],
-  ];
-  for (const [dx, dy, w, d, kind] of plan) {
+  const plan = townPlans[t.id];
+  for (const [x0, y0, x1, y1] of plan.channels || []) {
+    for (let dx = x0; dx <= x1; dx++)
+      for (let dy = y0; dy <= y1; dy++) {
+        const x = t.x + dx,
+          y = t.y + dy,
+          k = key(x, y);
+        if (!placeTiles.has(k) && !protectedTiles.has(k))
+          placeTiles.set(k, isRoad(x, y) ? 'bridge' : 'water');
+      }
+  }
+  for (const [dx, dy, material] of plan.quarters) {
+    let x = t.x,
+      y = t.y;
+    // Branch at the edge of the central court, then run to a district's working yard.
+    const xFirst = dx < 0;
+    const stepStreet = () => {
+      const k = key(x, y),
+        previous = atlasSurface(x, y);
+      if (placeTiles.has(k) || previous === 'water' || previous === 'bridge') return;
+      wardStreets.add(k);
+      if (dist(t, x, y) > 7) placeTiles.set(k, material);
+    };
+    for (const horizontal of [xFirst, !xFirst]) {
+      const distance = horizontal ? dx : dy;
+      for (let n = 0; n < Math.abs(distance); n++) {
+        if (horizontal) x += Math.sign(distance);
+        else y += Math.sign(distance);
+        stepStreet();
+      }
+    }
+  }
+  const [landmark, ox, oy] = plan.main;
+  function addLandmark(kind, dx, dy) {
+    const x = t.x + dx,
+      y = t.y + dy;
+    append(buildingsByChunk, { x, y, w: 2, d: 2, kind, roof: plan.roof });
+    // Arch, palisade and crane can overhang a road, but never obstruct its right of way.
+    for (const [ax, ay] of [
+      [x, y],
+      [x - 1, y],
+    ]) {
+      const k = key(ax, ay);
+      if (!isRoad(ax, ay) && !protectedTiles.has(k) && !wardStreets.has(k)) walls.add(k);
+    }
+  }
+  addLandmark(landmark, ox, oy);
+  for (const [dx, dy, kind] of plan.houses) {
     const x = t.x + dx,
       y = t.y + dy,
-      cells = [];
+      w = kind === 'inn' || kind === 'weaver' ? 3 : 2,
+      d = 2;
+    const cells = [];
     for (let a = x - w + 1; a <= x; a++) for (let b = y - d + 1; b <= y; b++) cells.push([a, b]);
     if (
-      cells.some(([a, b]) => protectedTiles.has(key(a, b)) || isRoad(a, b) || atlasSurface(a, b) === 'water')
+      cells.some(
+        ([a, b]) =>
+          walls.has(key(a, b)) ||
+          protectedTiles.has(key(a, b)) ||
+          wardStreets.has(key(a, b)) ||
+          isRoad(a, b) ||
+          atlasSurface(a, b) === 'water',
+      )
     )
       continue;
-    append(buildingsByChunk, { x, y, w, d, kind, roof });
+    append(buildingsByChunk, { x, y, w, d, kind, roof: plan.roof });
     for (const [a, b] of cells) walls.add(key(a, b));
   }
-  prop('well', t.x - 3, t.y - 3);
-  prop('lamp', t.x + 2, t.y + 3);
-  prop('stall', t.x - 4, t.y + 1, SETTLEMENTS.indexOf(t) % 3);
-  prop('lamp', t.x - 1, t.y - 5);
-  if (t.biome === 'island') prop('lighthouse', t.x - 9, t.y + 5);
+  for (const [kind, dx, dy, variant = 0] of plan.decor) {
+    const x = t.x + dx,
+      y = t.y + dy;
+    if (protectedTiles.has(key(x, y)) || walls.has(key(x, y))) continue;
+    if (civicArt.has(kind)) addLandmark(kind, dx, dy);
+    else prop(kind, x, y, variant);
+  }
 }
 for (const site of ROAD_SITES) {
   prop('signpost', site.x + 1, site.y, 0);
@@ -515,12 +561,15 @@ const terrainNames = [
   'dune',
   'autumn',
   'palmgrass',
+  'sunstone',
+  'saltyard',
 ];
 const codes = new Map(terrainNames.map((s, i) => [s, i])),
   chunks = new Map();
 export const MAP_CHUNK_LIMIT = 12;
 function naturalProp(x, y, tile) {
   if (
+    wardStreets.has(key(x, y)) ||
     wildClearings.has(key(x, y)) ||
     protectedTiles.has(key(x, y)) ||
     settlementAt(x, y) ||
@@ -665,3 +714,9 @@ for (const { kind, x, y } of wilderness.props) {
 export const WILD_SITES = Object.freeze(wilderness.sites);
 export const WILD_HABITATS = Object.freeze(wilderness.habitats);
 export const mapEntities = Object.freeze([...old.mapEntities, ...sacred, ...wilderness.entities]);
+
+export function townFloorAt(x, y) {
+  if (legacy(x, y)) return 'cobble';
+  const t = settlementAt(x, y);
+  return t ? courtFloor(t.id, x - t.x, y - t.y) : 'cobble';
+}

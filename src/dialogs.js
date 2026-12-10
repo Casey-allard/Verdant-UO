@@ -23,6 +23,7 @@ const guideContent = {
     points: [
       'Click a clear tile or hold the arrow keys or WASD to walk. Click a person or resource to approach and interact.',
       'Press M to open the atlas. Select a settlement and choose Set course to travel on foot. Visit a provisioner to book a coach or ferry. At a mooring, board a skiff and sail to another marked berth.',
+      'Stand beside a townsperson and say “job” or “rumor” in the travel journal. A provisioner, banker or trainer can also respond to a request for their service.',
       'Open Travel for local commissions, treasure charts, guilds, and dungeon expeditions. Seek each expedition’s patron for the contract and its reward.',
       'Tab switches peace and war mode when the map is focused. Press I for the backpack, K for skills, C for crafting, and J for your journal.',
     ],

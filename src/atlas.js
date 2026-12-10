@@ -12,6 +12,7 @@ import { icon, escapeHtml as esc } from './view-helpers.js';
 import { paintChart, projection } from './cartography.js';
 import { explorationInfo } from './exploration.js';
 
+import { citizenName } from './townsfolk.js';
 import { nearestTown } from './commerce.js';
 import { itinerary, itineraryLine } from './itinerary.js';
 import { EXPEDITIONS } from './adventures.js';
@@ -20,7 +21,7 @@ const places = [
   ...DUNGEONS.map((p) => ({ ...p, kind: 'dungeon' })),
   ...mapEntities
     .filter((p) => !p.wild && !['enemy', 'sheep'].includes(p.kind))
-    .map((p) => ({ ...p, landmark: true })),
+    .map((p) => ({ ...p, name: citizenName(p), landmark: true })),
   ...EXPEDITIONS.flatMap((d) => [d.giver, ...d.stations])
     .filter((p) => !mapEntities.some((e) => e.id === p.id))
     .map((p) => ({ ...p, landmark: true })),

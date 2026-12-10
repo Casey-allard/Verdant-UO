@@ -2,14 +2,14 @@
 
 import asyncio
 import json
-from pathlib import Path
 import shutil
 import sys
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'ops'))
+from housing_browser import check_door_after_restart, register_cottage
 from steward import Archive, attach
-from housing_browser import register_cottage, check_door_after_restart
 
 
 async def check_steward(pw, client, origin, ice, ws, http):

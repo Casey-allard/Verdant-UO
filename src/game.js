@@ -1,3 +1,5 @@
+import { migrateTownRecord } from './town-migration.js';
+import { answerSpeech, citizenName } from './townsfolk.js';
 import {freshHunts,fitHunt,huntDefinition,readHunts,refreshHunts,huntIntent,acceptHuntStrike,settleHunts} from './hunts.js';
 import { atDoor, cottageId, mayEnter, onCottage, ownsDoor, readCottages, updateCottages } from './housing.js';
 import { expeditionById } from './adventures.js';
@@ -80,7 +82,7 @@ function defaultStorage() {
 }
 function freshEntities() {
   return mapEntities.map((e) => {
-    if (e.kind !== 'enemy') return { ...e, alive: true };
+    if (e.kind !== 'enemy') return { ...e, name: citizenName(e), alive: true };
     const hp = (CREATURES[e.species] || CREATURES.rat).hp+(e.veteran?10:0);
     return { ...e, hp, maxHp: hp, alive: true, homeX: e.x, homeY: e.y, nextAttack: 0 };
   });
@@ -520,7 +522,10 @@ export function createGame({
       return { ok: false, message: 'Character not found.' };
     if (c) save();
     // Read again after saving when re-selecting the active character.
-    const s = read('char:' + id, record);
+    const stored = read('char:' + id, record);
+    const s = migrateTownRecord(stored);
+    if (!(s.c.sailing ? canSail(s.c.x, s.c.y) : canWalk(s.c.x, s.c.y)))
+      return fail('This character has an invalid saved position.');
     reset();
     c = s.c;
     for (const skill of SKILLS) c.skills[skill] ??= 0;
@@ -559,6 +564,7 @@ export function createGame({
     applyNodes(s.nodes);
     finishPassage();surveyArrival();
     settleSentinel();settleAdventures();collectHunts();
+    if (s !== stored) save();
     write('last', id);
     emit();
     return { ok: true, character: c };
@@ -594,6 +600,7 @@ export function createGame({
     };
   }
   async function restoreRecord(owner, record, { expected, replace = false } = {}) {
+    record = validateCharacterRecord(record);
     const id = record?.c?.id;
     const validateTarget = () => {
       const preview = previewRestore(owner, record);
@@ -2043,6 +2050,16 @@ export function createGame({
           .slice(0, 240);
         if (!words) return { ok: false };
         result = message(c.name + ': ' + words, 'speech');
+        const citizens=localEntities(c,2);
+        for(const npc of adventureEntities(expeditions))if(npc.kind==='questgiver'&&distance(c,npc)<=2)citizens.push(npc);
+        const answer=answerSpeech(c,citizens,words,target);
+        if(answer?.service){
+          const opened=interact(answer.actor);
+          result={...opened,reply:opened.message};
+        } else if(answer?.reply){
+          const reply=answer.actor.name+': '+answer.reply;message(reply,'speech');
+          result={...result,reply};
+        }
         break;
       }
       default:

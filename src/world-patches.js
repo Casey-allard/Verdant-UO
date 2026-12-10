@@ -1,4 +1,4 @@
-import { getChunk, tileFromChunk, dungeonFloorAt, terrainAt, hash, WORLD_SIZE } from './map.js';
+import { getChunk, tileFromChunk, dungeonFloorAt, townFloorAt, terrainAt, hash, WORLD_SIZE } from './map.js';
 import { peekChunkGeometry, getChunkGeometry } from './world-projection.js';
 import { HW, HH, terrainSprite } from './world-art.js';
 const PATCH = 8,
@@ -52,7 +52,10 @@ function makePatch(px, py, g) {
         tint = g ? Math.floor(Math.abs(g.relief[i]) * 0.75) % 4 : 0;
       const variant = Math.floor(hash(x, y, 14) * 4) * 4 + tint;
       ctx.drawImage(
-        terrainSprite(kind === 'crypt' ? dungeonFloorAt(x, y) : kind, variant),
+        terrainSprite(
+          kind === 'crypt' ? dungeonFloorAt(x, y) : kind === 'cobble' ? townFloorAt(x, y) : kind,
+          variant,
+        ),
         offsetX - HW - 1,
         offsetY - HH - 1,
       );

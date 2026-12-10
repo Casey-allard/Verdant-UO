@@ -5,15 +5,16 @@ import asyncio
 import contextlib
 import functools
 import os
-from pathlib import Path
 import secrets
 import shutil
 import socket
 import subprocess
 import sys
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from threading import Thread
-from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlsplit
+
 from playwright.async_api import async_playwright
 
 ROOT = Path(__file__).resolve().parents[1]

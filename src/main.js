@@ -652,9 +652,9 @@ function registerPlayControls() {
     const input = $('#chat-text'),
       text = input.value.trim().slice(0, 240);
     if (!text) return;
-    act('say', { text });
+    const spoken = act('say', { text });
     session?.say(text);
-    putSpeech(game.getState().character.name + ': ' + text);
+    putSpeech(spoken?.reply || game.getState().character.name + ': ' + text);
     input.value = '';
   };
 }

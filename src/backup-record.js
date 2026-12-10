@@ -8,6 +8,8 @@ import { ITEMS, SKILLS, TEMPLATES } from './catalog.js';
 import { WORLD_SIZE, canWalk, mapEntities } from './map.js';
 import { canSail } from './sailing.js';
 
+import { migrateTownRecord } from './town-migration.js';
+
 const entityById=new Map(mapEntities.map(e=>[e.id,e]));
 const knownItem = (id) => Object.hasOwn(ITEMS,id);
 const templateIds = TEMPLATES.map((t) => t.id);
@@ -271,6 +273,7 @@ export function validateCharacterRecord(record) {
   if (dict(record.c) && dict(record.c.skills) && !Object.hasOwn(record.c.skills, 'Cartography')) {
     record = { ...record, c: { ...record.c, skills: { ...record.c.skills, Cartography: 0 } } };
   }
+  record = migrateTownRecord(record);
   checkCharacter(record.c);
   check(
     list(

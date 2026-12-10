@@ -1,5 +1,6 @@
 // A pinned steward publishes only a shared-world snapshot whose write has
 // completed. The operator supplies a private disk bridge to its own browser.
+import { validChronicle } from './chronicle.js';
 import { createGame } from './game.js';
 import { getPrismIdentity, joinShard } from './network.js';
 import { sectorOf } from './kernel.js';
@@ -52,7 +53,13 @@ export async function openSteward({ load, save, onStatus = () => {}, network = {
   const game = createGame({ identity: id, storage: null, now });
   let revision = held?.revision ?? 0;
   let ledger = held?.chronicle ?? emptyChronicle();
-  if (held && (held.steward !== id || held.v !== 1 || !game.restoreWorldState(held.world)))
+  if (
+    held &&
+    (held.steward !== id ||
+      held.v !== 1 ||
+      !validChronicle(held.chronicle) ||
+      !game.restoreWorldState(held.world))
+  )
     throw new Error('The saved realm could not be restored for this Prism device.');
   game.setWorldAuthority(true);
   let committed = game.getSharedWorld(),

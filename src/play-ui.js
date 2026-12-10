@@ -2,6 +2,7 @@ import { icon, escapeHtml as esc, paths } from './view-helpers.js';
 import { ITEMS, RECIPES, STOCK, SPELLS, GUIDES } from './catalog.js';
 
 import { explorationInfo } from './exploration.js';
+import { citizenName } from './townsfolk.js';
 import { mapEntities } from './map.js';
 import { FIELD_BOSSES } from './field-bosses.js';
 import { EXPEDITIONS } from './adventures.js';
@@ -37,7 +38,7 @@ export function playShell() {
  )
    .map(([id, name]) => `<button role="tab" class="tab" data-tab="${id}">${name}</button>`)
    .join('')}</div><div id="sheet-body" role="tabpanel" tabindex="0"></div></aside>
- </div><section class="play-frame log-pane"><div class="log-head"><h2>Travel journal</h2><button data-open="identity" class="gate-link" id="net-state">Local play</button></div><div id="log-lines" role="log" tabindex="0"></div><form id="chat-form"><label for="chat-text">Say</label><input id="chat-text" maxlength="240" autocomplete="off" placeholder="Speak to nearby travelers…"><button class="small-btn">Send ${icon('arrow', 'tiny')}</button></form></section>`;
+ </div><section class="play-frame log-pane"><div class="log-head"><h2>Travel journal</h2><button data-open="identity" class="gate-link" id="net-state">Local play</button></div><div id="log-lines" role="log" tabindex="0"></div><form id="chat-form"><label for="chat-text">Say</label><input id="chat-text" maxlength="240" autocomplete="off" placeholder="Speak, or ask a nearby townsperson about a rumor…"><button class="small-btn">Send ${icon('arrow', 'tiny')}</button></form></section>`;
 }
 export function paintStats(s) {
   const c = s.character;
@@ -246,7 +247,7 @@ export function paintSheet(s, tab, peers) {
           )
           .join('')
       : row(
-          vendor.name,
+          citizenName(vendor),
           'Book passage at a provisioner',
           button('Approach', 'interact', `data-id="${esc(vendor.id)}"`),
         );

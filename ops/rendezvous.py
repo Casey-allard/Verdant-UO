@@ -3,11 +3,12 @@
 
 import argparse
 import asyncio
-from collections import defaultdict
 import json
 import re
 import ssl
 import time
+from collections import defaultdict
+
 from aiohttp import web
 
 TOPIC = re.compile(

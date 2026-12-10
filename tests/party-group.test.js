@@ -139,3 +139,26 @@ test('unexpected leader disconnect elects the earliest remaining admission and p
     close();
   }
 });
+
+test('an older two-person client can accept a new leader and send private speech', () => {
+  const { members, queue, close } = companions();
+  const a = members.get('A'),
+    b = members.get('B');
+  try {
+    assert.ok(a.party.invite('B'));
+    const { key } = queue.shift().p;
+    a.party.receive(b.player, { op: 'accept', key });
+    assert.equal(a.party.state().capacity, 2);
+    assert.equal(a.party.state().isLeader, true);
+    assert.equal(a.party.state().canInvite, false);
+    assert.equal(a.party.invite('C'), false);
+    a.party.receive(b.player, { op: 'chat', key, text: 'Meet by the well.' });
+    assert.match(a.notes.at(-1), /B: Meet by the well/);
+    assert.ok(a.party.say('On my way.'));
+    assert.equal(queue.at(-1).p.op, 'chat');
+    a.party.receive(b.player, { op: 'leave', key });
+    assert.equal(a.party.state().phase, 'alone');
+  } finally {
+    close();
+  }
+});

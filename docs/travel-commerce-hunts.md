@@ -2,7 +2,7 @@
 
 ## Crossing the continent
 
-The realm shares one 1,024 × 1,024 coordinate system. A mainland character can walk over the previous 64-tile boundary along the Alder Road. Every mainland settlement connects by foot. Starfall lies offshore. Skiffs can follow water and river bridges between named ports. A boat boards and lands at a marked berth. Coordinate-bearing rune IDs from the original Greyhaven release keep their destinations. The inventory resolves a carried rune on demand and rejects malformed or out-of-range coordinates.
+The realm shares one 1,024 × 1,024 coordinate system. A mainland character can walk over the previous 64-tile boundary along the Alder Road. Every mainland settlement connects by foot. Starfall lies offshore. Skiffs can follow water and river bridges between named ports. A boat boards and lands at a marked berth. Coordinate-bearing rune IDs from the original Greyhaven release keep their destinations. The inventory resolves a carried rune on demand and rejects malformed or out-of-range coordinates. The town rebuild covered 282 formerly walkable cells with structures or canals. Characters, companions, corpses and marked runes saved there use nearby safe ground after the upgrade, including when restoring an encrypted backup. The existing rune keeps its item ID and ownership.
 
 An atlas course follows connected road or sea waypoints. For each leg the simulation checks a direct line or searches nearby tiles using bounded A*. Diagonal moves require both side tiles to be clear. Each frame advances one tile at a time, so travelers can stop a route or encounter a creature on the way. The character’s position persists; a foot or skiff route is reselected after a browser reload.
 

@@ -1,6 +1,9 @@
 // Original low-resolution artwork. A shared isometric projection lets faces, roof tiles,
 // foliage, ship rigging and smaller street furniture register on the walkable map.
 import { HW, HH } from './projection-scale.js';
+import { townPlans, civicArt } from './town-plans.js';
+import { paintTownLandmark } from './town-sprites.js';
+import { paintMarketLandmark } from './market-sprites.js';
 export { HW, HH };
 const P = (x, y, z = 0) => [Math.round((x - y) * HW), Math.round((x + y) * HH - z * HW)];
 const sprites = new Map(),
@@ -1214,12 +1217,14 @@ function lamp(c) {
 }
 function propSprite(c, k, v, r) {
   switch (k) {
+    case 'wall-highland':
     case 'wall-woodland':
     case 'wall-volcanic':
     case 'wall-desert':
     case 'wall-tundra':
     case 'wall-marsh': {
       const col = {
+          'wall-highland': '#949b95',
           'wall-woodland': '#899075',
           'wall-volcanic': '#786b60',
           'wall-desert': '#aba585',
@@ -2336,6 +2341,8 @@ function propSprite(c, k, v, r) {
       break;
   }
 }
+const cityBrushes = { rect, poly, line, oval, box, face, edge, shadow, barrel };
+const marketProps = new Set(Object.values(townPlans).flatMap((plan) => plan.decor.map((row) => row[0])));
 export function artFor(kind, variant = 0, opts = {}) {
   const key =
     kind === 'building'
@@ -2351,12 +2358,16 @@ export function artFor(kind, variant = 0, opts = {}) {
     r = random(variant * 53 + 65);
   c.translate(ax, ay);
   c.lineJoin = 'round';
-  if (kind === 'building') building(c, opts, r);
+  if (kind === 'building' && civicArt.has(opts.kind)) {
+    if (!paintTownLandmark(c, opts.kind, variant, cityBrushes))
+      paintMarketLandmark(c, opts.kind, variant, cityBrushes);
+  } else if (kind === 'building') building(c, opts, r);
   else if (kind === 'house') building(c, { w: 2, d: 2, kind: 'cottage', roof: 'russet' }, r);
   else if (['player', 'peer', 'vendor', 'healer', 'banker', 'trainer', 'skeleton'].includes(kind))
     human(c, kind, r, opts.color, opts.ghost, opts.step || 0);
   else if (['sheep', 'rat', 'wolf', 'iceWolf', 'boar'].includes(kind)) animal(c, kind, r);
-  else propSprite(c, kind, variant, r);
+  else if (!marketProps.has(kind) || !paintMarketLandmark(c, kind, variant, cityBrushes))
+    propSprite(c, kind, variant, r);
   if (kind === 'player' && !opts.ghost) {
     if (opts.weapon === 'staff') {
       line(
@@ -2460,6 +2471,9 @@ const palettes = {
   autumn: ['#a39353', '#a08a50', '#998550', '#a38a58'],
   palmgrass: ['#748750', '#809154', '#82965a', '#718749'],
   bridge: ['#9c8460', '#927b5b', '#998666', '#ab946e'],
+  quaystone: ['#9ba49b', '#a4afa4', '#94a39f', '#a4aba1'],
+  sunstone: ['#c3a773', '#d1b683', '#c9ad78', '#c1a16c'],
+  saltyard: ['#b3b29c', '#c2c3aa', '#acae98', '#c6c6af'],
   cobble: ['#928d72', '#9c9479', '#938c73', '#968c73'],
   grass: ['#788653', '#74814e', '#788352', '#7f8958'],
   moss: ['#64794a', '#63764b', '#6c7b4e', '#6e7e51'],
@@ -2489,7 +2503,18 @@ export function terrainSprite(type, variant) {
   poly(c, pts, base);
   c.clip();
   if (
-    ['cobble', 'crypt', 'barrowstone', 'slagstone', 'glassstone', 'froststone', 'abbeytile'].includes(type)
+    [
+      'cobble',
+      'sunstone',
+      'saltyard',
+      'quaystone',
+      'crypt',
+      'barrowstone',
+      'slagstone',
+      'glassstone',
+      'froststone',
+      'abbeytile',
+    ].includes(type)
   ) {
     for (let j = -4; j <= 3; j++)
       for (let i = -4; i <= 4; i++) {

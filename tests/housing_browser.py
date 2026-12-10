@@ -1,5 +1,6 @@
 """A deed, registry and revocable doorstep access on a real pinned realm."""
 import asyncio
+import re
 
 
 async def open_cottage_hall(tab):
@@ -13,6 +14,16 @@ async def open_cottage_hall(tab):
 
 
 async def register_cottage(a,b,owner,guest):
+    # The preceding hunts can defeat a traveler. Each visit starts with both
+    # characters alive, using the ordinary healer action when necessary.
+    for tab in (a,b):
+        await tab.evaluate("""()=>{
+          if(game.getState().character.dead) {
+            moveToFixture(32,24);
+            if(!game.act('interact',{id:'elen'}).ok || game.getState().character.dead)
+              throw Error('The healer did not revive the cottage visitor.');
+          }
+        }""")
     await a.evaluate("""()=>{
       const c=game.getState().character;
       c.gold=500;
@@ -34,7 +45,13 @@ async def register_cottage(a,b,owner,guest):
         arg=owner) for p in [a,b]))
     await visitor.get_by_text('The door is locked.',exact=False).wait_for()
     assert not await b.evaluate("game.housingAction('enter',{x:41,y:31}).ok")
-    await hall.get_by_role('button',name='Invite Edda').click()
+    try:
+        await asyncio.gather(*(tab.wait_for_function("shard.getPeers().some(p=>p.x===41 && p.y===32 && !p.dead)",timeout=20000) for tab in [a,b]))
+        await hall.get_by_role('button',name='Invite Edda').click()
+    except Exception:
+        for tab in [a,b]:
+            print('Cottage doorstep diagnostic',await tab.evaluate("({p:shard.getPeers(),self:[game.getState().character.x,game.getState().character.y,game.getState().character.dead],hall:document.querySelector('#test-cottage').innerText,realm:shard.getRealm()})"),flush=True)
+        raise
     await b.wait_for_function("id=>game.getCottages().plots[0].guests.includes(id)",arg=guest)
     await visitor.get_by_role('button',name='Trade at the door').click()
     assert await b.evaluate('openedDoorTrade')
@@ -50,7 +67,7 @@ async def check_door_after_restart(a,b,registry):
     await asyncio.gather(*(p.wait_for_function(
         '([owner,guest])=>game.getCottages().plots.some(c=>c.owner===owner&&c.guests.includes(guest))',
         arg=[owner,guest]) for p in [a,b]))
-    await a.locator('#test-cottage').get_by_role('button',name='Revoke Edda').click()
+    await a.locator('#test-cottage').get_by_role('button',name=re.compile(r'^Revoke ')).click()
     try:
         await b.wait_for_function('id=>!game.getCottages().plots[0].guests.includes(id)',arg=guest,timeout=9000)
     except Exception:

@@ -57,6 +57,8 @@ export function mountCottageHall(root, game, session, openTrade) {
     const p=selected, ownDoor=ownsDoor(p,owner,c.id), at=atDoor(c,p);
     body.append(node('h3',p.ownerName+'’s cottage'),
       node('p','Owner '+p.ownerName+' · South door '+p.x+', '+(p.y+1)+'.'));
+    const signature=node('details'), summary=node('summary','Owner Prism ID');
+    signature.append(summary,node('code',p.owner));body.append(signature);
     if (inside===cottageId(p)) {
       body.append(node('p','You are inside the sitting room.'),button('Leave cottage',()=>act('leave',p)));
     } else if (!at) {
@@ -75,7 +77,10 @@ export function mountCottageHall(root, game, session, openTrade) {
     const candidates=peers.filter(peer=>!p.guests.includes(peer.id));
     if (candidates.length) {
       for (const peer of candidates) body.append(button('Invite '+peer.name,()=>act('grant',p,peer.id)));
-    } else body.append(node('p','A nearby traveler on Stitch can be invited here.'));
+    }
+    const label=node('label','Invite by Prism ID'), input=node('input');
+    input.placeholder='sha256:…';input.maxLength=71;input.autocomplete='off';label.append(input);
+    body.append(label,button('Grant guest access',()=>act('grant',p,input.value.trim())));
   }
   draw();
   const stop=game.subscribe(draw);

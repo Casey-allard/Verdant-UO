@@ -2,6 +2,8 @@
 // https://uo.stratics.com/content/basics/spells_archive.shtml
 import { canWalk, getRegion, spawn, WORLD_SIZE } from './map.js';
 
+import { legacyTownLanding } from './town-migration.js';
+
 const cost = [0, 4, 6, 9, 11, 14, 20, 40, 50];
 function spell(id, name, circle, words, reagents, target, description, range) {
   return {
@@ -146,8 +148,11 @@ export function markedRune(id) {
   if (typeof id !== 'string' || !/^rune-(0|[1-9]\d{0,3})-(0|[1-9]\d{0,3})$/.test(id)) return null;
   const [, rawX, rawY] = id.split('-');
   const x = Number(rawX), y = Number(rawY);
-  if (x <= 0 || y <= 0 || x >= WORLD_SIZE - 1 || y >= WORLD_SIZE - 1 || !canWalk(x, y)) return null;
-  return {id, name: getRegion(x, y) + ' rune (' + x + ', ' + y + ')', type: 'rune', price: 35, x, y};
+  if (x <= 0 || y <= 0 || x >= WORLD_SIZE - 1 || y >= WORLD_SIZE - 1) return null;
+  const landing = canWalk(x, y) ? { x, y } : legacyTownLanding(x, y);
+  if (!landing) return null;
+  return { id, name: getRegion(landing.x, landing.y) + ' rune (' + landing.x + ', ' + landing.y + ')',
+    type: 'rune', price: 35, ...landing };
 }
 
 export function withMarkedRunes(entries) {

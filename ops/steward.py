@@ -7,7 +7,6 @@ import functools
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import signal
@@ -15,8 +14,9 @@ import sys
 import tempfile
 from contextlib import contextmanager
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from threading import Thread
-from urllib.parse import urlencode, urlsplit, urlunsplit, parse_qsl
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PAGES = 'https://casey-allard.github.io/Verdant-UO/'
@@ -201,7 +201,8 @@ def invite_url(base, identity):
 
 
 async def run(args):
-    from playwright.async_api import async_playwright, Error as BrowserError
+    from playwright.async_api import Error as BrowserError
+    from playwright.async_api import async_playwright
 
     directory = Path(args.data_dir).expanduser().resolve()
     if directory == ROOT or ROOT in directory.parents:
@@ -228,13 +229,18 @@ async def run(args):
                 )
                 last = {}
 
-                def status(value):
-                    last.update(value)
+                def status(value, observed=last):
+                    observed.update(value)
                     print(value['detail'], flush=True)
 
                 try:
                     page, prism = await attach(context, origin, archive, network=network, report=status)
                     print('Invite: ' + invite_url(args.pages_url, prism), flush=True)
+                    if args.discovery_url and not args.local_only:
+                        print(
+                            'Players must select this shard discovery server: ' + args.discovery_url,
+                            flush=True,
+                        )
                     if args.initialize:
                         return
                     unreachable = 0
@@ -257,7 +263,7 @@ async def run(args):
                             break
                         try:
                             await asyncio.wait_for(stop.wait(), timeout=5)
-                        except asyncio.TimeoutError:
+                        except asyncio.TimeoutError:  # noqa: UP041 -- support Python 3.10
                             pass
                     if not page.is_closed():
                         await page.evaluate('realmHost.close()')

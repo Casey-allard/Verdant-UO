@@ -1,0 +1,161 @@
+{
+  "v": 1,
+  "c": {
+    "id": "48630100-be0b-4262-97d2-e69559cb9561",
+    "name": "Reed",
+    "template": "mage",
+    "appearance": {},
+    "stats": {
+      "str": 10,
+      "dex": 10,
+      "int": 45
+    },
+    "x": 210,
+    "y": 367,
+    "hp": 10,
+    "maxHp": 10,
+    "stamina": 10,
+    "maxStamina": 10,
+    "mana": 45,
+    "maxMana": 45,
+    "dead": false,
+    "gold": 35,
+    "inventory": {
+      "hatchet": 1,
+      "pole": 1,
+      "bandage": 3,
+      "bread": 2,
+      "staff": 1,
+      "robe": 1,
+      "blankRune": 1,
+      "sulfur": 12,
+      "pearl": 8,
+      "nightshade": 8,
+      "bloodMoss": 3,
+      "mandrake": 3,
+      "garlic": 8,
+      "ginseng": 8,
+      "spiderSilk": 8,
+      "rune-146-85": 2
+    },
+    "equipment": {
+      "weapon": "staff",
+      "armor": "robe",
+      "offhand": null
+    },
+    "skills": {
+      "Anatomy": 0,
+      "Animal Taming": 0,
+      "Archery": 0,
+      "Blacksmithy": 0,
+      "Bowcraft": 0,
+      "Camping": 0,
+      "Cartography": 0,
+      "Carpentry": 0,
+      "Evaluating Intelligence": 25,
+      "Fencing": 0,
+      "Fishing": 0,
+      "Healing": 0,
+      "Lumberjacking": 0,
+      "Mace Fighting": 0,
+      "Magery": 50,
+      "Meditation": 25,
+      "Mining": 0,
+      "Parrying": 0,
+      "Swordsmanship": 0,
+      "Tactics": 0,
+      "Tailoring": 0,
+      "Tracking": 0,
+      "Veterinary": 0,
+      "Wrestling": 0
+    },
+    "bank": {
+      "gold": 37,
+      "items": {
+        "rune-146-85": 3
+      }
+    },
+    "pet": null,
+    "house": null,
+    "goals": {},
+    "kills": 0,
+    "createdAt": 1796903398574,
+    "exploration": {
+      "visited": [
+        "reedbank"
+      ],
+      "recovered": [],
+      "chart": null
+    },
+    "custom": false,
+    "skillLocks": {},
+    "selectedRune": "rune-146-85",
+    "chestClaimAt": 10000,
+    "gate": {
+      "id": "old-town-gate",
+      "from": {
+        "x": 210,
+        "y": 367
+      },
+      "to": {
+        "x": 210,
+        "y": 366
+      },
+      "until": 180005000
+    },
+    "frontier": {
+      "murders": 0,
+      "until": 0,
+      "detained": 0
+    }
+  },
+  "corpses": [],
+  "log": [
+    {
+      "id": 1,
+      "time": 1796903398575,
+      "text": "You arrive at Reedbank. A western estuary town built on pilings above the reed beds.",
+      "kind": "world"
+    },
+    {
+      "id": 2,
+      "time": 1796903398575,
+      "text": "Click a person or resource to approach. Open your backpack for supplies.",
+      "kind": "hint"
+    }
+  ],
+  "entities": [
+    {
+      "id": "grey-wolf",
+      "alive": true,
+      "hp": 20,
+      "x": 17,
+      "y": 19,
+      "respawnAt": 0
+    },
+    {
+      "id": "crypt-warden",
+      "alive": true,
+      "hp": 32,
+      "x": 48,
+      "y": 49,
+      "respawnAt": 0
+    },
+    {
+      "id": "cellar-rat",
+      "alive": true,
+      "hp": 9,
+      "x": 20,
+      "y": 35,
+      "respawnAt": 0
+    },
+    {
+      "id": "stray-sheep",
+      "alive": true,
+      "x": 20,
+      "y": 24,
+      "respawnAt": 0
+    }
+  ],
+  "nodes": []
+}
