@@ -1,0 +1,29 @@
+name: Probe public Stitch discovery
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  public-discovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install the two browser and private TURN test dependencies
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+          npm install --prefix "$RUNNER_TEMP/verdant-turn" --ignore-scripts --no-audit --no-fund turn-server@0.10.0
+      - name: Discover two real browsers on a unique public ntfy topic
+        run: |
+          STITCH_TEST_TURN_MODULE="$RUNNER_TEMP/verdant-turn/node_modules/turn-server/index.js" python -u tests/discovery_browser.py --public

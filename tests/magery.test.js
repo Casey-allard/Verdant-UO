@@ -163,7 +163,9 @@ test('Cure, Greater Heal and the two defensive buffs respond to the actual playe
 
 test('Chain Lightning arcs between nearby enemies, and Earthquake spares distant targets and cannot kill', () => {
   const a = mage();
-  const monsters = a.game.getState().entities.filter((e) => e.kind === 'enemy');
+  const monsters = ['grey-wolf', 'crypt-warden', 'cellar-rat'].map((id) =>
+    a.game.getState().entities.find((e) => e.id === id),
+  );
   assert.equal(monsters.length, 3);
   Object.assign(a.c, { x: 31, y: 31 });
   for (const [i, e] of monsters.entries()) Object.assign(e, { x: 31 + i, y: 31, hp: 50, maxHp: 50 });

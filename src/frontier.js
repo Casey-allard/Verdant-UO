@@ -1,5 +1,5 @@
 import { frontierOutcome } from './kernel.js';
-import { getRegion, WORLD_SIZE } from './map.js';
+import { isGuarded, WORLD_SIZE } from './map.js';
 
 const COOLDOWN = 2000;
 const WARRANT = 120000;
@@ -9,11 +9,12 @@ const DAMAGE = 5;
 const MURDERER = 5;
 const tag = (value) => typeof value === 'string' && value.length > 0 && value.length <= 80;
 const nearby = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 1;
-const guarded = (p) => getRegion(p.x, p.y) === 'Greyhaven Harbor';
+const guarded = (p) => isGuarded(p.x, p.y);
 const alive = (p) =>
   p &&
   tag(p.characterId) &&
   !p.dead &&
+  !p.transit &&
   Number.isInteger(p.hp) &&
   p.hp > 0 &&
   [p.x, p.y].every((v) => Number.isInteger(v) && v >= 0 && v < WORLD_SIZE);
@@ -95,13 +96,15 @@ export function createFrontier({
   const selfAvatar = () => {
     const c = game.getState().character;
     return c?.id === characterId
-      ? { id: localId, characterId, name: c.name, x: c.x, y: c.y, hp: c.hp, dead: c.dead }
+      ? { id: localId, characterId, name: c.name, x: c.x, y: c.y, hp: c.hp, dead: c.dead, transit: Boolean(c.transit) }
       : null;
   };
   const players = () => session()?.getPeers() || [];
   const player = (id) => (id === localId ? selfAvatar() : players().find((p) => p.id === id));
   const stateOf = (id) => (id === localId ? selfState() : states.get(id));
-  const leader = () => session()?.getLeader();
+  // Frontier consents are exchanged by the enrolled browsers. The dedicated
+  // world service governs persistent encounters and has no player character.
+  const leader = () => session()?.getFrontierLeader?.() || session()?.getLeader();
   function send(id, packet) {
     if (id === localId) {
       receive(localId, packet);

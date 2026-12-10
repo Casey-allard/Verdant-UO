@@ -1,3 +1,4 @@
+import { configureDiscovery, configuredDiscovery } from './discovery.js';
 import { configureRelay, readRelay } from './ice-settings.js';
 import * as Prism from '../vendor/stitch/src/prism-id.js';
 import {
@@ -166,6 +167,11 @@ handle('join', 'submit', async () => {
 addEventListener('pagehide', stop);
 paint().catch(() => say('Browser storage is unavailable. Enable site storage and reload.'));
 
+el('discovery-url').value = configuredDiscovery() || '';
+handle('discovery', 'submit', () => {
+  configureDiscovery(el('discovery-url').value.trim());
+  say('Shard discovery setting saved for this tab. Rejoin the shard to use it.');
+});
 const relay = readRelay();
 if (relay) {
   el('turn-url').value = relay.urls;
@@ -181,3 +187,11 @@ handle('clear-turn', 'click', () => {
   el('ice').reset();
   say('Custom relay cleared.');
 });
+
+const current = new URL(location.href);
+const realm = new URL('./', current);
+for (const key of ['meet', 'steward']) {
+  const value = current.searchParams.get(key);
+  if (value) realm.searchParams.set(key, value);
+}
+for (const link of document.querySelectorAll('header a[href="./"]')) link.href = realm.href;

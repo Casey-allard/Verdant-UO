@@ -71,7 +71,7 @@ try {
       assert.ok(Array.isArray(refs) && refs.length > 0, `${row.id} must cite ${kind}`);
       for (const { file, anchor } of refs) {
         assert.ok(
-          /^(?:src|prism|tests|assets|vendor)\/[A-Za-z0-9_./-]+$/.test(file) &&
+          /^(?:src|prism|tests|assets|vendor|ops)\/[A-Za-z0-9_./-]+$/.test(file) &&
             !file.split('/').includes('..'),
           file,
         );

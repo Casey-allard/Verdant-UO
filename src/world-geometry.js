@@ -1,13 +1,14 @@
 import { MemoryBackingStore, OpfsSyncBackingStore } from '../vendor/verdant-ui/vram-backing.js';
-import { SLAB_BYTES, buildGeometry } from './geometry-format.js';
+import { districtHashes } from './district-hashes.js';
+import { DISTRICTS } from './geography.js';
+import { SLAB_BYTES, checkDistrict, buildGeometry } from './geometry-format.js';
 
 export const GEOMETRY_SHA = 'ee4469a42f446fa01fdd27b59842aa7573f96921713342c5862504180a520b45';
-const id = `greyhaven-geometry-v1-${GEOMETRY_SHA}`;
-async function matches(bytes) {
+async function matches(bytes, digestExpected) {
   if (bytes.byteLength !== SLAB_BYTES || !globalThis.crypto?.subtle) return false;
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return (
-    Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('') === GEOMETRY_SHA
+    Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('') === digestExpected
   );
 }
 async function sourceBytes() {
@@ -21,17 +22,17 @@ async function sourceBytes() {
   return new Uint8Array(await r.arrayBuffer());
 }
 // A failed or corrupt network response is recoverable from the engine which generated the release slab.
-async function canonical(source) {
+async function canonical(source, cx, cy, expected) {
   if (globalThis.crypto?.subtle) {
     try {
-      const data = await source();
-      if (await matches(data)) return data;
+      const data = await source(cx, cy);
+      if (await matches(data, expected)) return data;
     } catch {
       /* rebuild below */
     }
   }
-  const data = await buildGeometry();
-  if (globalThis.crypto?.subtle && !(await matches(data)))
+  const data = await buildGeometry(cx, cy);
+  if (globalThis.crypto?.subtle && !(await matches(data, expected)))
     throw new Error('Terrain engine and release geometry disagree');
   return data;
 }
@@ -39,14 +40,15 @@ function readExact(backing, into) {
   return backing.byteLength === SLAB_BYTES && backing.readRange(0, into) === SLAB_BYTES;
 }
 /** Read the canonical geometry into the caller's arena. Only a dedicated worker passes storage. */
-export async function readWorldGeometry(
-  into,
-  { storage = null, locks = null, source = sourceBytes } = {},
-) {
+export async function readWorldGeometry(into, { storage = null, locks = null, source, cx = 0, cy = 0 } = {}) {
   if (into.byteLength !== SLAB_BYTES) throw new RangeError('Incorrect geometry destination capacity');
+  checkDistrict(cx, cy);
+  const expected = districtHashes[cy * DISTRICTS + cx];
+  const id = !cx && !cy ? `greyhaven-geometry-v1-${GEOMETRY_SHA}` : `continent-v1-${cx}-${cy}-${expected}`;
+  source ??= cx || cy ? buildGeometry : sourceBytes;
   let verified = null;
   async function bytes() {
-    return (verified ??= await canonical(source));
+    return (verified ??= await canonical(source, cx, cy, expected));
   }
   async function local() {
     const backing = new MemoryBackingStore(id, await bytes());
@@ -66,7 +68,7 @@ export async function readWorldGeometry(
     let backing;
     try {
       backing = new OpfsSyncBackingStore(id, handle);
-      if (readExact(backing, into) && (await matches(into)))
+      if (readExact(backing, into) && (await matches(into, expected)))
         return { backing: backing.kind, cache: 'warm' };
       const data = await bytes();
       handle.truncate(0);
@@ -79,7 +81,7 @@ export async function readWorldGeometry(
       handle.flush();
       // The public reader snapshots extent length on construction. Rebind after the write.
       backing = new OpfsSyncBackingStore(id, handle);
-      if (!readExact(backing, into) || !(await matches(into)))
+      if (!readExact(backing, into) || !(await matches(into, expected)))
         throw new Error('Cached geometry verification failed');
       return { backing: backing.kind, cache: 'filled' };
     } finally {

@@ -52,7 +52,7 @@ for (const [name, bytes] of [
   else assert.ok(readFileSync(path).equals(bytes), `${name} differs from the verified build`);
 }
 
-const { canAct, skillAdvance, canTransfer, frontierOutcome } = await import('../src/kernel.js');
+const { canAct, skillAdvance, canTransfer, frontierOutcome, canTurnIn, sectorOf } = await import('../src/kernel.js');
 for (const alive of [false, true]) {
   for (const near of [false, true]) {
     for (const ready of [false, true]) assert.equal(canAct(alive, near, ready), alive && near && ready);
@@ -65,6 +65,19 @@ for (const attacker of [false, true]) {
       assert.equal(frontierOutcome(attacker, target, guarded), expected);
     }
   }
+}
+for (const destination of [false, true]) {
+  for (const contribution of [false, true]) {
+    for (const unpaid of [false, true]) {
+      assert.equal(canTurnIn(destination, contribution, unpaid), destination && contribution && unpaid);
+    }
+  }
+}
+for (let sector = 0; sector < 16; sector++) {
+  for (let local = 0; local < 64; local++) assert.equal(sectorOf(sector * 64 + local), sector);
+}
+for (const invalid of [-1, 1024, 8192, 0.1, '63', NaN, Infinity]) {
+  assert.equal(sectorOf(invalid), -1);
 }
 for (const skill of [0, 1, 550, 998, 999, 1000, 1001]) {
   for (const total of [skill, 6999, 7000, 7001]) {

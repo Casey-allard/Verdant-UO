@@ -70,6 +70,12 @@
           When direct WebRTC connections are blocked, add a TURN relay from your provider. Credentials
           stay in this tab’s session storage until cleared. Rejoin the shard to use these settings.
         </p>
+        <form id="discovery">
+          <label for="discovery-url">Shard discovery server</label>
+          <input id="discovery-url" type="url" maxlength="1024" placeholder="https://ntfy.sh">
+          <p>Leave blank for public Stitch discovery. Travellers using a custom server must choose the same address.</p>
+          <div class="actions"><button>Save discovery server</button></div>
+        </form>
         <form id="ice">
           <label for="turn-url">TURN URL</label
           ><input

@@ -1,9 +1,16 @@
+import {freshHunts,fitHunt,huntDefinition,readHunts,refreshHunts,huntIntent,acceptHuntStrike,settleHunts} from './hunts.js';
+import { atDoor, cottageId, mayEnter, onCottage, ownsDoor, readCottages, updateCottages } from './housing.js';
+import { expeditionById } from './adventures.js';
+import { advanceExpedition, adventureEntities, expeditionCards, expeditionHint, freshExpeditions, nextExpeditionIntent, readExpeditions, refreshExpeditions, settleExpeditions, talkToPatron } from './expeditions.js';
+import { observeLandmark,exploreAction } from './exploration.js';
+import { contractAction,contractBoard,recordBounty,recordProduction,marketAt,passages,arrivalAt,towns } from './commerce.js';
+import { findPath, canStep } from './navigation.js';
 import { portableExchanges, canRestoreExchanges } from './trade-record.js';
 import { frontierRecord } from './frontier.js';
 import { validateCharacterRecord } from './backup-record.js';
 import { customizationError, customProfession } from './creation-rules.js';
 import { TEMPLATES, ITEMS, RECIPES, SPELLS, SKILLS, STOCK, GUIDES } from './catalog.js';
-import { spawn, canWalk, getRegion, mapEntities, terrainAt } from './map.js';
+import { spawn, canWalk, getRegion, mapEntities, terrainAt,isGuarded } from './map.js';
 import {
   carriedRunes,
   selectedRune,
@@ -32,18 +39,11 @@ export { TEMPLATES, ITEMS, RECIPES, SPELLS, SKILLS, STOCK, GUIDES };
 
 const MAX_CHARACTERS = 5;
 const MAX_LOG = 100;
+const legacyMobIds = new Set(['grey-wolf','crypt-warden','cellar-rat','stray-sheep']);
+const MAX_DEPLETIONS=128;
 const REACH = 1;
-const DIRECTIONS = [
-  [0, -1],
-  [1, 0],
-  [0, 1],
-  [-1, 0],
-  [-1, -1],
-  [1, -1],
-  [1, 1],
-  [-1, 1],
-];
 const HARVEST = {
+  herb:{tool:null,item:'ginseng',skill:'Camping',verb:'gather',delay:18000},
   tree: { tool: 'hatchet', item: 'log', skill: 'Lumberjacking', verb: 'cut', delay: 12000 },
   ore: { tool: 'pickaxe', item: 'ore', skill: 'Mining', verb: 'mine', delay: 16000 },
   fish: { tool: 'pole', item: 'fish', skill: 'Fishing', verb: 'catch', delay: 10000 },
@@ -53,6 +53,10 @@ const CREATURES = {
   rat: { hp: 9, damage: 2, gold: 4, drop: 'hide' },
   wolf: { hp: 20, damage: 3, gold: 7, drop: 'hide' },
   skeleton: { hp: 32, damage: 4, gold: 13, drop: 'bone' },
+  boar:{hp:24,damage:4,gold:11,drop:'hide'}, bandit:{hp:33,damage:5,gold:19,drop:'arrow'},
+  golem:{hp:52,damage:7,gold:28,drop:'ore'}, wraith:{hp:40,damage:6,gold:25,drop:'bone'},
+  harpy:{hp:30,damage:5,gold:21,drop:'arrow'}, spider:{hp:24,damage:3,gold:14,drop:'spiderSilk'},
+  troll:{hp:48,damage:7,gold:24,drop:'hide'},iceWolf:{hp:36,damage:6,gold:16,drop:'hide'},
 };
 const nextId = () =>
   globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -77,7 +81,7 @@ function defaultStorage() {
 function freshEntities() {
   return mapEntities.map((e) => {
     if (e.kind !== 'enemy') return { ...e, alive: true };
-    const hp = (CREATURES[e.species] || CREATURES.rat).hp;
+    const hp = (CREATURES[e.species] || CREATURES.rat).hp+(e.veteran?10:0);
     return { ...e, hp, maxHp: hp, alive: true, homeX: e.x, homeY: e.y, nextAttack: 0 };
   });
 }
@@ -110,35 +114,6 @@ function makeCharacter(name, template, appearance) {
     createdAt: Date.now(),
   };
 }
-function canStep(x, y, dx, dy, walkable = canWalk) {
-  return walkable(x + dx, y + dy) && (!(dx && dy) || (walkable(x + dx, y) && walkable(x, y + dy)));
-}
-// Eight-way breadth-first search also finds an adjacent approach tile for solid scenery.
-function findPath(start, goal, reach, walkable = canWalk) {
-  if (distance(start, goal) <= reach) return [];
-  const key = (x, y) => x + ',' + y;
-  const queue = [{ x: start.x, y: start.y, prev: null }];
-  const seen = new Set([key(start.x, start.y)]);
-  for (let i = 0; i < queue.length && i < 5000; i++) {
-    const cur = queue[i];
-    for (const [dx, dy] of DIRECTIONS) {
-      const x = cur.x + dx,
-        y = cur.y + dy,
-        id = key(x, y);
-      if (seen.has(id) || !canStep(cur.x, cur.y, dx, dy, walkable)) continue;
-      seen.add(id);
-      const n = { x, y, prev: cur };
-      if (distance(n, goal) <= reach) {
-        const path = [];
-        for (let tile = n; tile.prev; tile = tile.prev) path.push({ x: tile.x, y: tile.y });
-        return path.reverse();
-      }
-      queue.push(n);
-    }
-  }
-  return null;
-}
-
 export function createGame({
   storage = defaultStorage(),
   identity = 'local',
@@ -178,7 +153,11 @@ export function createGame({
   let nodes = new Map();
   let encounter = loadEncounter(),
     receivedEncounter = false;
+  function loadHunts(){return readHunts(read('hunts',null))||freshHunts(nextId,now());}
+  let hunts=loadHunts(),receivedHunts=false,lastHuntRequest=-Infinity;
   let lastSealRequest = -Infinity;
+  let expeditions=loadExpeditions(), receivedExpeditions=false, lastExpeditionRequest=-Infinity;
+  function loadExpeditions(){return readExpeditions(read('expeditions',null))||freshExpeditions(nextId);}
   function loadEncounter() {
     return readEncounter(read('sentinel', null)) || freshEncounter(nextId(), now());
   }
@@ -246,12 +225,108 @@ export function createGame({
       ...peerGates.flatMap((p) => gateEnds(p.gate, time, p.owner)),
     ];
   }
+  let cottages = [], insideCottage = null;
+  function cottageEntity(p) {
+    return { id:cottageId(p), kind:'house', name:p.ownerName+'’s cottage', x:p.x, y:p.y, alive:true, door:true };
+  }
+  function checkVisitor() {
+    if (!c || c.sailing || c.transit) return;
+    if (!insideCottage) {
+      const occupied = cottages.find(plot => onCottage(plot,c.x,c.y));
+      if (occupied) { c.x = occupied.x; c.y = occupied.y + 1; stop(); }
+      return;
+    }
+    const old = insideCottage, plot = cottages.find(p => cottageId(p) === cottageId(old));
+    if (c.x !== old.x || c.y !== old.y) { insideCottage = null; return; }
+    if (!plot || !mayEnter(plot,identity,c.id)) {
+      c.y = old.y + 1; insideCottage = null; stop();
+      message('Your guest access ended. You step outside the cottage.', 'world');
+    }
+  }
+  function getCottages() {
+    return { plots:structuredClone(cottages), owner:identity,
+      inside:insideCottage && c?.x === insideCottage.x && c?.y === insideCottage.y ? cottageId(insideCottage) : null };
+  }
+  function housingAction(op, {x,y,guest} = {}) {
+    if (!c || c.dead || c.transit || c.sailing) return {ok:false,message:'Visit the cottage on foot in living form.'};
+    const plot = cottages.find(p => p.x === x && p.y === y);
+    if (op === 'enter' || op === 'leave') {
+      if (!plot) return {ok:false,message:'This plot has no registered door.'};
+      if (op === 'enter') {
+        if (!canAct(!c.dead,atDoor(c,plot),mayEnter(plot,identity,c.id))) return {ok:false,message:'Stand at the south door with an invitation from the owner.'};
+        stop(); c.x = x; c.y = y; insideCottage = plot;
+      } else {
+        if (!insideCottage || insideCottage.x !== x || insideCottage.y !== y || c.x !== x || c.y !== y)
+          return {ok:false,message:'You are already outside.'};
+        stop(); c.x = x; c.y = y + 1; insideCottage = null;
+      }
+      const result = message(op === 'enter' ? 'You enter '+plot.ownerName+'’s cottage.' : 'You step out onto the threshold.', 'world');
+      save(); emit(); return result;
+    }
+    if (!['register','grant','revoke'].includes(op) || !c.house || c.house.x !== x || c.house.y !== y || !atDoor(c,c.house))
+      return {ok:false,message:'Stand on the tile south of your own cottage door.'};
+    const request = {kind:'cottage',op,x,y,requestId:nextId(),...(guest?{guest, revision:plot?.revision}:{})};
+    const actor = {...c,characterId:c.id};
+    if (!updateCottages(cottages,request,identity,actor))
+      return {ok:false,message:'The plot, owner or guest list does not permit this change.'};
+    if (host) {
+      applyWorldIntent(request,identity,actor); return {ok:true,message:'The cottage register has been updated.'};
+    }
+    return sendIntent?.(request) ? {ok:true,message:'Sent to the steward. The door sign updates after confirmation.'} :
+      {ok:false,message:'The steward is unavailable.'};
+  }
+  let changedActors=new Set(entities.filter(e=>legacyMobIds.has(e.id)));
+  let routeTitle='',lastSurveyTile=-1, transitUiAt=0;
+  let indexedEntities=null,sectorEntities,entityLookup;
+  function districtIndex(){
+    if(indexedEntities===entities)return;
+    indexedEntities=entities;sectorEntities=new Map();entityLookup=new Map();
+    for(const e of entities){
+      entityLookup.set(e.id,e);
+      const k=((e.homeX??e.x)>>5)+32*((e.homeY??e.y)>>5);
+      if(!sectorEntities.has(k))sectorEntities.set(k,[]);
+      sectorEntities.get(k).push(e);
+    }
+  }
+  function localEntities(center,radius=48){
+    if(!center)return [];
+    districtIndex();
+    const results=new Set();
+    // Creatures roam up to seven tiles from their homes. Include the bordering patrol cells.
+    for(let sy=Math.max(0,(center.y-radius-8)>>5);sy<=Math.min(31,(center.y+radius+8)>>5);sy++)
+      for(let sx=Math.max(0,(center.x-radius-8)>>5);sx<=Math.min(31,(center.x+radius+8)>>5);sx++)
+        for(const e of sectorEntities.get(sx+sy*32)||[])if(distance(e,center)<=radius)results.add(e);
+    if(c?.pet&&distance(c.pet,center)<=radius)results.add(c.pet);
+    if(c?.house&&distance(c.house,center)<=radius)results.add(c.house);
+    for (const plot of cottages) {
+      if (distance(plot,center) <= radius && !(ownsDoor(plot,identity,c?.id) && c?.house?.x === plot.x && c?.house?.y === plot.y))
+        results.add(cottageEntity(plot));
+    }
+    return [...results];
+  }
+  function surveyArrival(){
+    if(!c||c.transit)return;
+    const tile=c.y*1024+c.x;
+    if(tile!==lastSurveyTile){lastSurveyTile=tile;observeLandmark(c);}
+  }
+  function currentJourney(){
+    if(c?.transit){
+      const t=c.transit,to=towns().find(town=>town.id===t.to);
+      return {mode:t.mode,title:(t.mode==='ferry'?'Ferry':'Coach')+' to '+to.name,destination:{x:to.x,y:to.y},remainingMs:Math.max(0,t.until-now()),totalMs:t.until-t.start};
+    }
+    if(path.length)return {mode:c?.sailing?'sail':'walk',title:routeTitle||queued&&find(queued.id)?.name||(c?.sailing?'Sailing':'Traveling on foot'),destination:path[0],remainingTiles:path.length};
+    return null;
+  }
   function state() {
     const runes = carriedRunes(c);
     return {
       character: c,
       player: c,
-      entities: [...entities, sentinelEntity(encounter), ...activeGateEnds()],
+      market:c&&!c.transit?marketAt(station('vendor')):null,
+      journey:currentJourney(),
+      hunts: hunts.map(fitHunt),
+      entities: [...localEntities(c), ...hunts.map(fitHunt).filter(b=>c&&distance(c,b)<=48), sentinelEntity(encounter), ...activeGateEnds(),...adventureEntities(expeditions).filter(e=>c&&distance(c,e)<=48)],
+      expeditions:expeditionCards(expeditions,c,now()),
       runes,
       selectedRune: c ? selectedRune(c, runes)?.id : null,
       corpses,
@@ -273,11 +348,14 @@ export function createGame({
     if (!c) return;
     write('char:' + c.id, {
       v: 1,
-      c,
+      c: insideCottage && c.x === insideCottage.x && c.y === insideCottage.y ? { ...c, y:c.y + 1 } : c,
       corpses,
       log,
-      entities: entities
-        .filter((e) => e.kind === 'enemy' || e.kind === 'sheep')
+      entities: [...changedActors]
+        .filter((e) => {
+          const changed=legacyMobIds.has(e.id)||!e.alive||!!e.effects||e.hp<e.maxHp||e.x!==e.homeX&&e.kind==='enemy'||e.y!==e.homeY&&e.kind==='enemy';
+          if(!changed)changedActors.delete(e);return changed;
+        })
         .map((e) => ({
           id: e.id,
           alive: e.alive,
@@ -287,7 +365,7 @@ export function createGame({
           respawnAt: e.respawnAt || 0,
           ...(e.effects ? { effects: e.effects } : {}),
         })),
-      nodes: getSharedWorld().nodes,
+      nodes: activeDepletions(),
     });
     dirty = false;
   }
@@ -362,8 +440,10 @@ export function createGame({
     });
   }
   function reset() {
-    c = null;
+    c = null; insideCottage = null;
+    lastSurveyTile=-1;
     entities = freshEntities();
+    changedActors=new Set(entities.filter(e=>legacyMobIds.has(e.id)));
     corpses = [];
     log = [];
     context = null;
@@ -405,15 +485,19 @@ export function createGame({
       const issue = customizationError(options.custom);
       if (issue) return fail(issue);
     }
+    const home=towns().find(town=>town.id===(options.home||'greyhaven'));
+    if(!home)return fail('Choose a town from the atlas.');
     if (roster.length >= MAX_CHARACTERS) return fail('All five character slots are occupied.');
     if (roster.some((s) => s.name.toLocaleLowerCase() === name.toLocaleLowerCase()))
       return fail('This name is already in your roster.');
     if (c) save();
     reset();
     c = makeCharacter(name, customProfession(template, options.custom), options.appearance || {});
+    if(home.id!=='greyhaven'){const start=arrivalAt(home.id);if(start)Object.assign(c,start);}
+    surveyArrival();
     c.custom = options.custom != null;
     c.skillLocks = {};
-    message('You arrive at Greyhaven Harbor. The sound of hammers carries over the water.', 'world');
+    message(home.id==='greyhaven'?'You arrive at Greyhaven Harbor. The sound of hammers carries over the water.':'You arrive at '+home.name+'. '+home.description,'world');
     message('Click a person or resource to approach. Open your backpack for supplies.', 'hint');
     save();
     write('roster', [...roster.map((s) => s.id), c.id]);
@@ -449,8 +533,10 @@ export function createGame({
     corpses = Array.isArray(s.corpses) ? s.corpses : [];
     log = Array.isArray(s.log) ? s.log.slice(-MAX_LOG) : [];
     tick = Math.max(0, ...log.map((l) => Number(l.id) || 0));
-    for (const e of entities) {
-      const saved = s.entities?.find((data) => data.id === e.id);
+    for (const saved of s.entities||[]) {
+      const e=find(saved.id);
+      if(!e||!['enemy','sheep'].includes(e.kind))continue;
+      changedActors.add(e);
       if (e.kind === 'sheep') {
         if (saved?.alive === false && saved.respawnAt > now()) {
           e.alive = false;
@@ -471,7 +557,8 @@ export function createGame({
       }
     }
     applyNodes(s.nodes);
-    settleSentinel();
+    finishPassage();surveyArrival();
+    settleSentinel();settleAdventures();collectHunts();
     write('last', id);
     emit();
     return { ok: true, character: c };
@@ -585,8 +672,9 @@ export function createGame({
     if (next === identity) return;
     save();
     reset();
-    identity = next;
+    identity = next; cottages = [];
     encounter = loadEncounter();
+    expeditions=loadExpeditions();receivedExpeditions=false;hunts=loadHunts();receivedHunts=false;
     emit();
   }
   function complete(id) {
@@ -650,13 +738,13 @@ export function createGame({
     return h && x >= h.x - 1 && x <= h.x && y >= h.y - 1 && y <= h.y;
   }
   function landWalkable(x, y) {
-    return canWalk(x, y) && !onFootprint(c?.house, x, y);
+    return canWalk(x, y) && !onFootprint(c?.house, x, y) && !cottages.some(p => onCottage(p,x,y));
   }
   function walkable(x, y) {
     return c?.sailing ? canSail(x, y) : landWalkable(x, y);
   }
   function routeFor(start, goal, reach) {
-    return findPath(start, goal, reach, start === c ? walkable : landWalkable);
+    return findPath(start, goal, reach, start === c ? walkable : landWalkable, start===c && c.sailing?'sea':'road');
   }
   function approach(e, reach, action) {
     if (distance(c, e) <= reach) {
@@ -665,30 +753,41 @@ export function createGame({
     }
     const route = routeFor(c, e, reach);
     if (!route) return fail('You cannot reach that from here.');
-    path = route;
+    path = route.reverse();
+    routeTitle=e.name;
     queued = { id: e.id, reach, action };
     attackId = null;
     context = null;
     return { ok: true, walking: true };
   }
   function find(id) {
+    if(huntDefinition(id))return fitHunt(hunts.find(r=>r.id===id));
+    if (typeof id === 'string' && id.startsWith('cottage-')) {
+      const p = cottages.find(h => cottageId(h) === id); if (p) return cottageEntity(p);
+    }
     if (typeof id === 'string' && id.startsWith('gate-'))
       return activeGateEnds().find((g) => g.id === id);
+    if(typeof id==='string'&&id.includes('.')){
+      const landmark=adventureEntities(expeditions).find(e=>e.id===id);
+      if(landmark)return landmark;
+    }
     if (id === SENTINEL.id) return sentinelEntity(encounter);
-    return entities.find((e) => e.id === id) || corpses.find((e) => e.id === id);
+    districtIndex();return (c?.pet?.id===id?c.pet:null)||(c?.house?.id===id?c.house:null)||entityLookup.get(id)||corpses.find((e) => e.id === id);
   }
   function stop() {
+    routeTitle='';
     path = [];
     queued = null;
     attackId = null;
   }
-  function moveTo(x, y) {
+  function moveTo(x, y, title) {
     if (!Number.isInteger(x) || !Number.isInteger(y) || !walkable(x, y))
       return fail('That ground is impassable.');
     const route = routeFor(c, { x, y }, 0);
     if (!route) return fail('You cannot find a path there.');
     stop();
-    path = route;
+    path = route.reverse();
+    routeTitle=typeof title==='string'?title.slice(0,100):'';
     context = null;
     return { ok: true };
   }
@@ -707,6 +806,7 @@ export function createGame({
       c.pet.x = c.x;
       c.pet.y = c.y;
     }
+    surveyArrival();
     if (from !== getRegion(c.x, c.y)) message('You enter ' + getRegion(c.x, c.y) + '.', 'world');
     const active = context && find(context.id);
     if (active && distance(c, active) > REACH) context = null;
@@ -750,19 +850,21 @@ export function createGame({
   }
   function grantHarvest(e) {
     const spec = HARVEST[e.kind];
+    const item=e.kind==='herb'&&ITEMS[e.yieldItem]?.type==='reagent'?e.yieldItem:spec.item;
     const amount = rng() < 0.35 ? 2 : 1;
     if (e.id === 'pearl-bank') {
       transfer(c.inventory, { pearl: 1 });
       message('You pry a black pearl from an oyster.', 'loot');
     }
-    transfer(c.inventory, { [spec.item]: amount });
+    transfer(c.inventory, { [item]: amount });
     c.stamina = Math.max(0, c.stamina - 1);
     train(spec.skill, e.kind === 'fish' ? 'dex' : 'str');
     complete('gather');
-    return message('You ' + spec.verb + ' ' + amount + ' × ' + ITEMS[spec.item].name + '.', 'loot');
+    return message('You ' + spec.verb + ' ' + amount + ' × ' + ITEMS[item].name + '.', 'loot');
   }
   function claimNode(e, owner, requestId) {
     if ((nodes.get(e.id)?.readyAt || 0) > now()) return false;
+    if(nodes.size>=MAX_DEPLETIONS){advanceSharedWorld();if(nodes.size>=MAX_DEPLETIONS&&!nodes.has(e.id))return false;}
     const node = { id: e.id, readyAt: now() + HARVEST[e.kind].delay, owner, requestId };
     nodes.set(e.id, node);
     e.readyAt = node.readyAt;
@@ -773,7 +875,7 @@ export function createGame({
     const rule = HARVEST[e.kind];
     if (!canAct(!c.dead, distance(e, c) <= REACH, (nodes.get(e.id)?.readyAt || 0) <= now()))
       return fail('This resource needs time to replenish.');
-    if (!c.inventory[rule.tool])
+    if (rule.tool && !c.inventory[rule.tool])
       return fail('You need ' + ITEMS[rule.tool].name.toLowerCase() + ' to work here.');
     if (c.stamina <= 0) return fail('You need a moment to catch your breath.');
     const requestId = nextId();
@@ -791,24 +893,58 @@ export function createGame({
     if (host !== !!isHost) pendingHarvest = null;
     host = !!isHost;
     sendIntent = typeof send === 'function' ? send : null;
-    receivedEncounter = false;
+    receivedEncounter = false;receivedExpeditions=false;receivedHunts=false;lastHuntRequest=-Infinity;lastExpeditionRequest=-Infinity;
+  }
+  function activeDepletions(){
+    const time=now();
+    return [...nodes.values()].filter(n=>n.readyAt>time).map(n=>({...n}));
   }
   function getSharedWorld() {
     return {
       v: 1,
+      cottages: structuredClone(cottages),
+      hunts:structuredClone(hunts),
       sentinel: readEncounter(encounter),
-      nodes: [...nodes.values()].filter((n) => n.readyAt > now()).map((n) => ({ ...n })),
+      expeditions:structuredClone(expeditions),
+      nodes: activeDepletions(),
     };
   }
+  // The always-on operator loads this record before admitting peers. Validate every
+  // subsystem first so a malformed disk image cannot replace a working realm in part.
+  function restoreWorldState(snapshot){
+    if(!host||!snapshot||snapshot.v!==1)return false;
+    const restoredHunts=snapshot.hunts===undefined?freshHunts(nextId,now()):readHunts(snapshot.hunts);
+    if(!restoredHunts)return false;
+    const restoredSentinel=readEncounter(snapshot.sentinel);
+    const restoredAdventures=snapshot.expeditions===undefined?freshExpeditions(nextId):readExpeditions(snapshot.expeditions);
+    const restoredCottages = readCottages(snapshot.cottages === undefined ? [] : snapshot.cottages);
+    if (!restoredCottages) return false;
+    if(!restoredSentinel||!restoredAdventures||!applyNodes(snapshot.nodes))return false;
+    cottages = restoredCottages; checkVisitor();
+    encounter=restoredSentinel; expeditions=restoredAdventures;hunts=restoredHunts;
+    return true;
+  }
+  function advanceSharedWorld(){
+    if(!host)return false;
+    const time=now();let changed=false;
+    if(refreshHunts(hunts,time,nextId)){write('hunts',hunts);changed=true;}
+    if(refreshExpeditions(expeditions,time,nextId)){write('expeditions',expeditions);changed=true;}
+    if(awakenSentinel(encounter,time,nextId)){recordSentinel(0);changed=true;}
+    for(const [id,node] of nodes)if(node.readyAt<=time){
+      nodes.delete(id);const e=find(id);if(e)e.readyAt=0;changed=true;
+    }
+    return changed;
+  }
   function applyNodes(list) {
-    if (!Array.isArray(list) || list.length > entities.length) return false;
+    if (!Array.isArray(list) || list.length > MAX_DEPLETIONS) return false;
     const next = new Map(),
       time = now();
     for (const row of list) {
-      const e = entities.find((e) => e.id === row?.id && HARVEST[e.kind]);
+      const e = find(row?.id);
       if (
-        !e ||
-        !Number.isFinite(row.readyAt) ||
+        !e || !Object.hasOwn(HARVEST,e.kind) ||
+        next.has(row.id) ||
+        !Number.isSafeInteger(row.readyAt) || row.readyAt<0 ||
         row.readyAt > time + 60000 ||
         typeof row.requestId !== 'string' ||
         row.requestId.length > 80 ||
@@ -824,12 +960,48 @@ export function createGame({
           owner: row.owner,
         });
     }
+    const affected=new Set([...nodes.keys(),...next.keys()]);
     nodes = next;
-    for (const e of entities) if (HARVEST[e.kind]) e.readyAt = nodes.get(e.id)?.readyAt || 0;
+    for (const id of affected){const e=find(id);if(e)e.readyAt=nodes.get(id)?.readyAt||0;}
     return true;
   }
   function applySharedWorld(snapshot) {
-    if (host || snapshot?.v !== 1 || !applyNodes(snapshot.nodes)) return false;
+    if(host || snapshot?.v!==1)return false;
+    const incomingHunts=snapshot.hunts===undefined?null:readHunts(snapshot.hunts);
+    if(snapshot.hunts!==undefined&&!incomingHunts)return false;
+    const adventures=snapshot.expeditions===undefined?null:readExpeditions(snapshot.expeditions);
+    const sharedCottages = readCottages(snapshot.cottages === undefined ? [] : snapshot.cottages);
+    if (!sharedCottages) return false;
+    if((snapshot.expeditions!==undefined&&!adventures)||!applyNodes(snapshot.nodes))return false;
+    cottages = sharedCottages; checkVisitor();
+    if(incomingHunts){
+      const old=hunts;
+      hunts=incomingHunts.map((r,i)=>{
+        const before=old[i];
+        if(receivedHunts&&(r.wave===before.wave?r.revision<before.revision:r.born<before.born||before.victories.some(w=>w.wave===r.wave)))return before;
+        return r;
+      });
+      if(hunts.some((r,i)=>r.wave!==old[i].wave||r.revision!==old[i].revision)){
+        write('hunts',hunts);collectHunts();
+      }
+      receivedHunts=true;
+    }
+    if(adventures){
+      const prior=expeditions;
+      expeditions=adventures.map((r,i)=>{
+        const old=prior[i];
+        if(receivedExpeditions && (old.wave===r.wave&&old.revision>r.revision || old.spoils.some(s=>s.wave===r.wave)&&old.wave!==r.wave))return old;
+        return r;
+      });
+      if(expeditions.some((r,i)=>r.wave!==prior[i].wave||r.revision!==prior[i].revision)){
+        for(const [i,r] of expeditions.entries()){
+          const d=expeditionById.get(r.id);
+          if(r.note && receivedExpeditions && r.revision!==prior[i].revision && c && distance(c,d)<=18)message(r.note,'world');
+        }
+        write('expeditions',expeditions);settleAdventures();
+      }
+      receivedExpeditions=true;
+    }
     if (snapshot.sentinel) {
       const incoming = readEncounter(snapshot.sentinel);
       // A newly elected steward supplies the baseline. Thereafter, late copies
@@ -859,6 +1031,43 @@ export function createGame({
     }
     emit();
     return true;
+  }
+  function settleAdventures(){
+    if(!c)return;
+    const result=settleExpeditions(expeditions,identity,c);
+    if(result.harm && !c.dead){
+      c.hp=Math.max(0,c.hp-result.harm);message('The chamber strikes you for '+result.harm+' damage.','combat');if(!c.hp)die();
+    }
+    for(const entry of result.messages)message(entry,'loot');
+    if(result.changed)save();
+  }
+  function actInExpedition(intent,owner,actor){
+    const time=now();
+    if(refreshExpeditions(expeditions,time,nextId))write('expeditions',expeditions);
+    const result=advanceExpedition(expeditions,intent,owner,actor,time);
+    if(result.ok){
+      write('expeditions',expeditions);
+      if(c && distance(c,expeditionById.get(result.dungeon))<=18)message(result.text,'world');
+      settleAdventures();emit();
+    }
+    return result;
+  }
+  function approachAdventure(e){
+    if(c.dead||c.sailing)return fail('Approach this place on foot, among the living.');
+    return approach(e,REACH,()=>{
+      const run=expeditions.find(r=>r.id===e.dungeon);
+      if(e.kind==='questgiver')return message(talkToPatron(c,run.id),'world');
+      if(run.stage==='complete')return fail(expeditionHint(run,now()));
+      const intent=nextExpeditionIntent(run,e,identity,nextId),actor={x:c.x,y:c.y,dead:c.dead,characterId:c.id};
+      if(host){
+        const result=actInExpedition(intent,identity,actor);return result.ok?{ok:true}:fail(result.text);
+      }
+      const checked=advanceExpedition([structuredClone(run)],intent,identity,actor,now());
+      if(!checked.ok)return fail(checked.text);
+      if(now()-lastExpeditionRequest<800)return fail('Let the chamber settle before acting again.');
+      if(!sendIntent?.(intent))return fail('The expedition steward could not be reached.');
+      lastExpeditionRequest=now();return {ok:true,pending:true};
+    });
   }
   function settleSentinel() {
     if (!c) return;
@@ -934,6 +1143,13 @@ export function createGame({
     });
   }
   function applyWorldIntent(intent, peerId, position) {
+    if(host&&intent?.kind==='hunt-strike')return resolveHunt(intent,peerId,position);
+    if (host && intent?.kind === 'cottage') {
+      const next = updateCottages(cottages,intent,peerId,position);
+      if (!next) return false;
+      cottages = next; checkVisitor(); emit(); return true;
+    }
+    if(host && intent?.kind==='expedition')return actInExpedition(intent,peerId,position).ok;
     if (host && intent?.kind === 'sentinel-strike') return resolveStrike(intent, peerId, position);
     if (
       !host ||
@@ -944,9 +1160,9 @@ export function createGame({
       intent.requestId.length > 80
     )
       return false;
-    const e = entities.find((e) => e.id === intent.id && HARVEST[e.kind]);
+    const e = find(intent.id);
     if (
-      !e ||
+      !e || !Object.hasOwn(HARVEST,e.kind) ||
       !Number.isInteger(position?.x) ||
       !Number.isInteger(position?.y) ||
       distance(e, position) > REACH ||
@@ -960,6 +1176,8 @@ export function createGame({
   function die() {
     if (c.dead) return;
     delete c.effects;
+    if (insideCottage && c.x === insideCottage.x && c.y === insideCottage.y) c.y++;
+    insideCottage = null;
     if (c.sailing) {
       c.sailing = false;
       Object.assign(c, BERTHS[0].land);
@@ -1014,6 +1232,7 @@ export function createGame({
     return message('Life returns to your body. Your belongings await at your corpse.', 'world');
   }
   function wound(e, amount) {
+    changedActors.add(e);
     if (e.effects) delete e.effects.frozenUntil;
     e.hp = Math.max(0, e.hp - amount);
     dirty = true;
@@ -1031,20 +1250,62 @@ export function createGame({
       x: e.x,
       y: e.y,
       items: drops,
-      gold: beast.gold,
+      gold: beast.gold+(e.veteran?6:0),
       expires: now() + 600000,
     };
     corpses.push(body);
     target = body.id;
     attackId = null;
     c.kills++;
+    recordBounty(c,e);
     complete('hunt');
     message(e.name + ' falls. Search the remains for loot.', 'combat');
   }
   function weapon() {
     return ITEMS[c.equipment.weapon] || { skill: 'Wrestling', damage: 3 };
   }
+  function collectHunts(){
+    if(!c)return;
+    const {damage,wins}=settleHunts(hunts,identity,c);
+    if(damage&&!c.dead){
+      c.hp=Math.max(0,c.hp-damage);message('Your quarry retaliates for '+damage+' damage.','combat');if(!c.hp)die();
+    }
+    for(const win of wins)message('Hunt completed: '+win.name+'. Your vault receives '+win.gold+' gold and '+win.qty+' × '+ITEMS[win.item].name+'.','loot');
+    if(damage||wins.length)save();
+  }
+  function resolveHunt(intent,owner,actor){
+    if(!acceptHuntStrike(hunts,intent,owner,actor,now()))return false;
+    const run=hunts.find(r=>r.id===intent.id);
+    if(c&&distance(c,huntDefinition(intent.id))<=15)message(huntDefinition(intent.id).name+(run.hp?' · '+run.hp+' health remaining.':' falls.'),'combat');
+    write('hunts',hunts);collectHunts();emit();return true;
+  }
+  function fieldStrike(e,style,spell){
+    const run=hunts.find(r=>r.id===e.id);
+    if(!run?.hp || c.dead || c.sailing || c.transit)return fail('The living must meet this quarry on land.');
+    if(now()-lastHuntRequest<1500)return {ok:false,message:'Wait for your next opening.'};
+    if(style==='bow'&&!c.inventory.arrow){attackId=null;return fail('Your quiver is empty.');}
+    if(spell && (c.mana<spell.mana||!hasItems(c.inventory,spell.reagents)))return fail('You lack the mana or reagents for '+spell.name+'.');
+    const intent=huntIntent(run,identity,c.id,style,nextId);
+    // Pay before applying the hit, because retaliation can kill the attacker and create a corpse.
+    // Refused outbound attempts restore the supplies in the same call.
+    if(style==='bow')transfer(c.inventory,{arrow:1},-1);
+    if(spell){c.mana-=spell.mana;transfer(c.inventory,spell.reagents,-1);}
+    const sent=host?resolveHunt(intent,identity,{...c,characterId:c.id}):sendIntent?.(intent);
+    if(!sent){
+      if(style==='bow')transfer(c.inventory,{arrow:1});
+      if(spell){c.mana+=spell.mana;transfer(c.inventory,spell.reagents);}
+      return fail('The steward could not admit this strike.');
+    }
+    lastHuntRequest=now();nextSwing=clock+1850;
+    if(spell){nextSpell=clock+Math.max(1550,500*spell.circle);message(c.name+': “'+spell.words+'!”','spell');}
+    train(spell?'Magery':weapon().skill,spell?'int':style==='melee'?'str':'dex');return {ok:true,pending:!host};
+  }
   function swing(e) {
+    if(e.kind==='fieldBoss'){
+      if(clock<nextSwing)return {ok:true};
+      nextSwing=clock+1800;
+      return fieldStrike(e,weapon().skill==='Archery'?'bow':'melee');
+    }
     if (clock < nextSwing) return { ok: true };
     const w = weapon();
     if (!canAct(!c.dead, distance(c, e) <= (w.range || REACH), e.alive)) return { ok: false };
@@ -1067,8 +1328,9 @@ export function createGame({
     return { ok: true };
   }
   function attack(e) {
+    if(e?.kind==='expedition')return approachAdventure(e);
     if (e?.id === SENTINEL.id) return challengeSentinel(e);
-    if (!e?.alive || e.kind !== 'enemy') return fail('Choose a living hostile creature.');
+    if (!e?.alive || !['enemy','fieldBoss'].includes(e.kind)) return fail('Choose a living hostile creature.');
     if (c.dead) return fail('Spirits cannot fight.');
     target = e.id;
     warMode = true;
@@ -1085,6 +1347,11 @@ export function createGame({
     if (!spell) return fail('Choose a spell from your spellbook.');
     if (c.dead) return fail('Spirits cannot cast spells.');
     if (clock < nextSpell) return fail('You are still recovering from your last spell.');
+    if(spell.target==='enemy' && e?.kind==='fieldBoss'){
+      if(!['harm','fireball','explosion','chainLightning'].includes(spell.id))return fail('This quarry resists conditions. Cast a direct attack spell.');
+      const reach=Math.min(6,spell.range);
+      return approach(e,reach,()=>fieldStrike(e,'spell',spell));
+    }
     if (spell.target === 'enemy') {
       if (!e?.alive || e.kind !== 'enemy') return fail('Choose a living hostile creature.');
       if (distance(c, e) > spell.range) return approach(e, spell.range, () => cast(id, e));
@@ -1114,7 +1381,7 @@ export function createGame({
     applySpell(spell, {
       c,
       e,
-      enemies: entities,
+      enemies: localEntities(c,20),
       time: now(),
       rng,
       wound,
@@ -1141,6 +1408,8 @@ export function createGame({
   function interact(e) {
     if (!e) return fail('Choose a nearby person, creature or object.');
     target = e.id;
+    if(e.kind==='fieldBoss')return warMode?attack(e):message(e.alive?e.name+' · '+e.hp+'/'+e.maxHp+' health. Vulnerable to '+e.weakness+'. Fight alongside another traveler to split its attention.':e.name+' has fallen. Its lair is quiet.','world');
+    if(e.kind==='questgiver'||e.kind==='expedition')return approachAdventure(e);
     if (e.id === SENTINEL.id) return challengeSentinel(e);
     if (e.kind === 'moongate') {
       if (c.dead || c.sailing) return fail('Approach the moongate on foot.');
@@ -1164,6 +1433,10 @@ export function createGame({
               : 'The creature is slain. Search the remains.',
             'world',
           );
+    if (e.door) {
+      const door = { id:e.id, name:e.name, x:e.x, y:e.y+1 };
+      return approach(door,0,() => {context={type:'cottage-door',title:e.name,id:e.id};return message('You reach '+e.name+' door.', 'world');});
+    }
     if (e.kind === 'mooring') return approach(e, REACH, () => sail(e.id));
     if (c.sailing && e.kind !== 'fish') return fail('Make fast at a wharf before working ashore.');
     if (e.kind === 'corpse') return loot(e);
@@ -1215,7 +1488,7 @@ export function createGame({
     });
   }
   function station(kind) {
-    return entities.find((e) => e.kind === kind && distance(c, e) <= REACH);
+    return localEntities(c,REACH).find((e)=>e.kind===kind);
   }
   function tidyEquipment() {
     for (const [slot, id] of Object.entries(c.equipment))
@@ -1242,6 +1515,12 @@ export function createGame({
     const item = ITEMS[id];
     if (!item || !c.inventory[id]) return fail('That item is absent from your pack.');
     if (['weapon', 'armor', 'offhand'].includes(item.type)) return equip(id);
+    if(id==='tidalPearl'){
+      if(c.mana>=c.maxMana&&!c.effects?.poisonNext)return fail('Your mind is clear and your body free of poison.');
+      c.mana=Math.min(c.maxMana,c.mana+16);
+      if(c.effects){delete c.effects.poisonUntil;delete c.effects.poisonNext;}
+      transfer(c.inventory,{tidalPearl:1},-1);return message('The tide pearl clears the poison and restores up to 16 mana.','spell');
+    }
     if (id === 'bandage') {
       if (c.hp >= c.maxHp) return fail('You are already in good health.');
       if (clock < nextBandage) return fail('Give your wounds a moment before binding them again.');
@@ -1282,6 +1561,7 @@ export function createGame({
       );
     transfer(c.inventory, recipe.materials, -1);
     transfer(c.inventory, recipe.output);
+    recordProduction(c,recipe.output);
     train(recipe.skill, recipe.station === 'forge' ? 'str' : 'dex');
     complete('craft');
     return message(
@@ -1294,11 +1574,12 @@ export function createGame({
     );
   }
   function trade(mode, id, qty) {
-    if (!station('vendor')) return fail('Stand beside the provisioner to trade.');
+    const market=marketAt(station('vendor'));
+    if (!market) return fail('Stand beside a merchant to trade.');
     if (!ITEMS[id] || !positiveInt(qty)) return fail('Choose an item and a positive quantity.');
-    const price = mode === 'buy' ? ITEMS[id].price : Math.max(1, Math.floor(ITEMS[id].price * 0.5));
+    const price=mode==='buy'?market.buy[id]:market.sell[id]??Math.max(1,Math.floor(ITEMS[id].price*.5));
     if (mode === 'buy') {
-      if (!STOCK.includes(id)) return fail('The provisioner does not stock that item.');
+      if (!market.stock.includes(id)) return fail('The provisioner does not stock that item.');
       if (!canTransfer(c.gold, price * qty)) return fail('You need ' + price * qty + ' gold.');
       c.gold -= price * qty;
       transfer(c.inventory, { [id]: qty });
@@ -1320,6 +1601,28 @@ export function createGame({
         ' gold.',
       'trade',
     );
+  }
+  function bookPassage(id){
+    const from=station('vendor'),routes=passages(from),route=routes.options.find(r=>r.id===id);
+    if(!route)return fail('Visit the departure merchant to book this route.');
+    if(!canTransfer(c.gold,route.fare))return fail('The fare is '+route.fare+' gold.');
+    stop();c.gold-=route.fare;context=null;c.sailing=false;
+    const start=now();
+    c.transit={from:routes.from,to:id,mode:route.mode,fare:route.fare,start,until:start+route.durationMs};
+    return message('You board the '+route.mode+' to '+route.name+'. Fare: '+route.fare+' gold.','world');
+  }
+  function finishPassage(){
+    if(!c?.transit||now()<c.transit.until)return false;
+    const to=c.transit.to,point=arrivalAt(to);
+    if(!point)return false;
+    travel(c,point);delete c.transit;stop();context=null;target=null;
+    const destination=towns().find(t=>t.id===to);
+    message('You arrive at '+destination.name+'.','world');surveyArrival();save();return true;
+  }
+  function cancelPassage(){
+    if(!c.transit)return fail('You are not on a booked passage.');
+    if(finishPassage())return fail('You have already arrived.');
+    c.gold+=c.transit.fare;delete c.transit;return message('You step off at the departure terminal. Your fare is returned.','world');
   }
   function bank({ direction = 'deposit', item = 'gold', qty = 1 }, atHome = false) {
     if (atHome ? !c.house || distance(c, c.house) > REACH : !station('banker'))
@@ -1381,10 +1684,12 @@ export function createGame({
         (t) =>
           !canWalk(t.x, t.y) ||
           !['grass', 'moss'].includes(terrainAt(t.x, t.y)) ||
-          getRegion(t.x, t.y) === 'Greyhaven Harbor',
+          (isGuarded(t.x,t.y)||getRegion(t.x, t.y) === 'Greyhaven Harbor'),
       )
     )
-      return fail('Find open grass or moss outside Greyhaven Harbor.');
+      return fail('Find open grass or moss outside a guarded settlement.');
+    if (cottages.some(h => plot.some(t => onCottage(h,t.x,t.y) || atDoor(t,h)) || onCottage(h,x,y+1)))
+      return fail('Another registered cottage and its doorstep occupy this plot.');
     if (entities.some((e) => plot.some((t) => distance(e, t) <= 2) && e.kind !== 'pet'))
       return fail('Leave a little space around roads, people and other land uses.');
     const entrance = { x, y: y + 1 };
@@ -1439,6 +1744,7 @@ export function createGame({
         attackId: null,
         nextAttack: 0,
       };
+      changedActors.add(e);
       e.alive = false;
       e.hp = 0;
       e.respawnAt = now() + 60000;
@@ -1527,7 +1833,7 @@ export function createGame({
     if (
       !c ||
       c.dead ||
-      getRegion(c.x, c.y) === 'Greyhaven Harbor' ||
+      c.transit || isGuarded(c.x,c.y) ||
       !Number.isInteger(amount) ||
       amount < 1 ||
       amount > 15
@@ -1546,8 +1852,8 @@ export function createGame({
     return (
       c &&
       !c.dead &&
-      peer &&
-      !peer.dead &&
+      !c.transit && peer &&
+      !peer.dead && !peer.transit &&
       Number.isInteger(peer.x) &&
       Number.isInteger(peer.y) &&
       distance(c, peer) <= REACH
@@ -1580,11 +1886,21 @@ export function createGame({
   function act(type, payload = {}) {
     if (!c) return { ok: false, message: 'First choose a character.' };
     if (!payload || typeof payload !== 'object') return { ok: false, message: 'Invalid action.' };
-    if (c.dead && !['move', 'walkTo', 'interact', 'respawn', 'select', 'close', 'say'].includes(type))
+    if (c.dead && !['move','stopJourney', 'walkTo', 'interact', 'respawn', 'select', 'close', 'say'].includes(type))
       return fail('You are a spirit. Seek a healer or shrine.');
+    finishPassage();
+    if(c.transit&&!['cancelPassage','say','close'].includes(type))return fail('Finish or cancel your booked passage first.');
     const e = find(payload.id ?? target);
     let result;
     switch (type) {
+      case 'survey':case 'obtainChart':case 'digTreasure':
+        result=exploreAction(type,c,{now:now(),train,hasMerchant:!!station('vendor')});
+        if(result.message)message(result.message,result.ok?'world':'notice');break;
+      case 'acceptContract':case 'turnInBounty':case 'deliverContract':
+        result=contractAction(type,c,station('vendor'),payload.id);tidyEquipment();
+        if(result.message)message(result.message,result.ok?'trade':'notice');break;
+      case 'bookPassage': result=bookPassage(payload.id);break;
+      case 'cancelPassage': result=cancelPassage();break;
       case 'sail':
         result = sail();
         break;
@@ -1596,8 +1912,9 @@ export function createGame({
         stop();
         result = walk(payload.dx, payload.dy);
         break;
+      case 'stopJourney':stop();result={ok:true};break;
       case 'walkTo':
-        result = moveTo(payload.x, payload.y);
+        result = moveTo(payload.x, payload.y,payload.title);
         break;
       case 'interact':
         result = interact(
@@ -1737,7 +2054,8 @@ export function createGame({
     return result;
   }
   function updateEnemies() {
-    for (const e of entities.filter((p) => p.kind === 'enemy')) {
+    for (const e of localEntities(c,30).filter((p) => p.kind === 'enemy')) {
+      changedActors.add(e);
       if (!e.alive) {
         if ((e.respawnAt || 0) <= now()) {
           Object.assign(e, {
@@ -1793,7 +2111,7 @@ export function createGame({
       } else if (clock >= e.nextAttack) {
         e.nextAttack = clock + 2300;
         if (engagedPet) {
-          const damage = (CREATURES[e.species] || CREATURES.rat).damage;
+          const damage = (CREATURES[e.species] || CREATURES.rat).damage+(e.veteran?1:0);
           victim.hp = Math.max(0, victim.hp - damage);
           message(e.name + ' strikes ' + victim.name + ' for ' + damage + '.', 'combat');
           if (!victim.hp) {
@@ -1810,16 +2128,16 @@ export function createGame({
         }
         const harm = Math.max(
           1,
-          (CREATURES[e.species] || CREATURES.rat).damage +
+          (CREATURES[e.species] || CREATURES.rat).damage + (e.veteran?1:0) +
             Math.floor(rng() * 3) -
             (ITEMS[c.equipment.armor]?.defense || 0) -
             (clockEffects('armorUntil') ? 3 : 0),
         );
         c.hp = Math.max(0, c.hp - harm);
         message(e.name + ' hits you for ' + harm + '.', 'combat');
-        if (c.hp > 0 && e.species === 'rat' && !c.effects?.poisonNext && rng() < 0.25) {
+        if (c.hp > 0 && ['rat','spider'].includes(e.species) && !c.effects?.poisonNext && rng() < 0.25) {
           poison(c, now());
-          message('The wharf rat’s bite poisons you. Cast Cure to stop the venom.', 'combat');
+          message(e.name+' poisons you. Cast Cure to stop the venom.', 'combat');
         }
         if (c.hp === 0) die();
       }
@@ -1827,7 +2145,7 @@ export function createGame({
   }
   function advanceMove() {
     if (!path.length) return;
-    const dest = path.shift();
+    const dest = path.pop();
     const moved = walk(dest.x - c.x, dest.y - c.y);
     if (!moved.ok) {
       stop();
@@ -1848,6 +2166,12 @@ export function createGame({
     const delta = Number.isFinite(elapsedMs) ? elapsedMs : timestamp - lastTick;
     lastTick = timestamp;
     if (!c || delta < 0) return;
+    if(c.transit){
+      if(finishPassage())emit();
+      else if(timestamp>=transitUiAt){transitUiAt=timestamp+500;emit();}
+      return;
+    }
+    surveyArrival();
     const elapsed = Math.min(delta, 1500);
     clock += elapsed;
     stepBank += elapsed;
@@ -1892,14 +2216,12 @@ export function createGame({
             delete c.effects[k];
             dirty = true;
           }
+      if(host&&refreshHunts(hunts,timestamp,nextId))write('hunts',hunts);
+      if(host&&refreshExpeditions(expeditions,timestamp,nextId))write('expeditions',expeditions);
       if (host && awakenSentinel(encounter, timestamp, nextId)) recordSentinel(0);
-      for (const e of entities)
+      for (const e of localEntities(c,35))
         if (e.kind === 'sheep' && !e.alive && e.respawnAt <= timestamp) e.alive = true;
-      for (const e of entities)
-        if (e.readyAt && e.readyAt <= timestamp) {
-          e.readyAt = 0;
-          nodes.delete(e.id);
-        }
+      for (const [id,n] of nodes) if(n.readyAt<=timestamp){nodes.delete(id);const e=find(id);if(e)e.readyAt=0;}
       corpses = corpses.filter((body) => body.expires > timestamp);
       if (pendingHarvest && timestamp - pendingHarvest.at > 7000) {
         pendingHarvest = null;
@@ -1938,9 +2260,13 @@ export function createGame({
     previewRestore,
     restoreRecord,
     getState: state,
+    getCottages, housingAction,
+    getContracts:()=>c?contractBoard(c,c.transit?null:station('vendor')):{available:[],active:[],recent:[],reputation:{},completed:0},
+    getPassages:()=>passages(c&&!c.transit?station('vendor'):null),
     act,
     step,
     getSharedWorld,
+    exportWorldState:getSharedWorld,restoreWorldState,advanceSharedWorld,
     applySharedWorld,
     applyWorldIntent,
     setWorldAuthority,

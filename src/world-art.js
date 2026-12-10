@@ -1,8 +1,7 @@
 // Original low-resolution artwork. A shared isometric projection lets faces, roof tiles,
 // foliage, ship rigging and smaller street furniture register on the walkable map.
-import { hash } from './map.js';
-export const HW = 17,
-  HH = 8.5;
+import { HW, HH } from './projection-scale.js';
+export { HW, HH };
 const P = (x, y, z = 0) => [Math.round((x - y) * HW), Math.round((x + y) * HH - z * HW)];
 const sprites = new Map(),
   tiles = new Map();
@@ -104,7 +103,14 @@ function box(c, x, y, z, w, d, h, col, edgeCol) {
 function shadow(c, x = 0, y = 0, rx = 13, ry = 5) {
   oval(c, x + 3, y + 2, rx, ry, 'rgba(20,27,16,.28)');
 }
-const roofColors = { russet: '#ae5233', moss: '#536d5c', slate: '#596b78' };
+const roofColors = {
+  russet: '#ae5233',
+  moss: '#536d5c',
+  slate: '#596b78',
+  frost: '#93a7aa',
+  ocher: '#ae8051',
+  ash: '#5d5556',
+};
 function building(c, b, r) {
   const { w, d, kind, roof } = b,
     X = 0.48,
@@ -155,12 +161,7 @@ function building(c, b, r) {
       for (let k = lo + 0.1; k <= hi + 0.1; k += 0.83)
         panel(side, k, Math.min(k + 0.08, hi), 0.18, h, timber);
       for (let k = lo + 0.12; k < hi - 0.45; k += 0.83)
-        edge(
-          c,
-          [plane(side, k, 0.76), plane(side, Math.min(k + 0.69, hi - 0.12), h - 0.12)],
-          timber,
-          1.5,
-        );
+        edge(c, [plane(side, k, 0.76), plane(side, Math.min(k + 0.69, hi - 0.12), h - 0.12)], timber, 1.5);
       panel(side, lo, hi, 0.8, 0.88, timber);
       panel(side, lo, hi, h - 0.15, h - 0.03, timber);
     }
@@ -306,11 +307,7 @@ function building(c, b, r) {
   }
   for (let side = 0; side < 2; side++) {
     const ex = side === 0 ? L - 0.19 : X + 0.19;
-    const at = (u, v) => [
-      ex + (mid - ex) * u,
-      B - 0.17 + (Y - B + 0.34) * v,
-      h - 0.09 + (rise + 0.09) * u,
-    ];
+    const at = (u, v) => [ex + (mid - ex) * u, B - 0.17 + (Y - B + 0.34) * v, h - 0.09 + (rise + 0.09) * u];
     const base = blend(roofCol, side ? '#282b25' : '#dba579', side ? 0.2 : 0.24);
     face(c, [at(0, 0), at(1, 0), at(1, 1), at(0, 1)], base, '#494134');
     const rows = 9,
@@ -1033,7 +1030,15 @@ function animal(c, species, r) {
   c.save();
   c.scale(sz, sz);
   shadow(c, 0, 0, 9, 3);
-  const hide = sheep ? '#c7bea2' : rat ? '#705d4d' : '#788079';
+  const hide = sheep
+    ? '#c7bea2'
+    : rat
+      ? '#705d4d'
+      : species === 'iceWolf'
+        ? '#bcc9c4'
+        : species === 'boar'
+          ? '#806956'
+          : '#788079';
   if (rat)
     line(
       c,
@@ -1088,6 +1093,30 @@ function animal(c, species, r) {
     sheep ? '#686559' : hide,
     '#57574b',
   );
+  if (species === 'boar') {
+    poly(
+      c,
+      [
+        [8, -10],
+        [12, -9],
+        [14, -12],
+        [13, -8],
+        [10, -7],
+      ],
+      '#dcca9c',
+      '#87745a',
+    );
+    for (let n = 0; n < 5; n++)
+      line(
+        c,
+        [
+          [-6 + n * 2, -12],
+          [-5 + n * 2, -15],
+        ],
+        '#5b5042',
+        1.5,
+      );
+  }
   rect(c, 10, -13, 1, 1, '#211f1a');
   rect(c, 13, -11, 2, 1, '#282b24');
   c.restore();
@@ -1185,6 +1214,520 @@ function lamp(c) {
 }
 function propSprite(c, k, v, r) {
   switch (k) {
+    case 'wall-woodland':
+    case 'wall-volcanic':
+    case 'wall-desert':
+    case 'wall-tundra':
+    case 'wall-marsh': {
+      const col = {
+          'wall-woodland': '#899075',
+          'wall-volcanic': '#786b60',
+          'wall-desert': '#aba585',
+          'wall-tundra': '#a0b4af',
+          'wall-marsh': '#80958a',
+        }[k],
+        n = 4 + Math.floor(v / 2);
+      for (let row = 0; row < n; row++)
+        for (let i = 0; i < 3; i++) {
+          const u = -0.48 + i * 0.33,
+            z = row * 0.21,
+            tone = blend(col, '#354338', r() * 0.26);
+          if (v % 2) box(c, -0.13, u, z, 0.27, 0.32, 0.21, tone, '#626b5e');
+          else box(c, u, -0.13, z, 0.32, 0.27, 0.21, tone, '#626b5e');
+        }
+      if (k === 'wall-tundra' || k === 'wall-desert') {
+        const cover = k === 'wall-tundra' ? '#cbd8cc' : '#c2b894';
+        if (v % 2) box(c, -0.15, -0.49, n * 0.21, 0.31, 0.98, 0.07, cover);
+        else box(c, -0.49, -0.15, n * 0.21, 0.98, 0.31, 0.07, cover);
+      }
+      if (k === 'wall-woodland')
+        line(
+          c,
+          [
+            [-3, -10],
+            [-2, -5],
+            [3, -7],
+            [4, -2],
+          ],
+          '#7e7955',
+          1.5,
+        );
+      if (k === 'wall-volcanic')
+        line(
+          c,
+          [
+            [-4, -9],
+            [-2, -8],
+            [-1, -4],
+            [2, -4],
+          ],
+          '#ab7359',
+          0.7,
+        );
+      break;
+    }
+    case 'root-altar': {
+      box(c, -0.4, -0.32, 0, 0.8, 0.6, 0.46, '#8e967b', '#64725e');
+      for (const x of [-6, -2, 4])
+        line(
+          c,
+          [
+            [x + 1, -7],
+            [x, -13],
+            [x - 3, -16],
+          ],
+          '#867857',
+          2,
+        );
+      oval(c, 0, -10, 3, 2, '#a3ad80');
+      break;
+    }
+    case 'anvil': {
+      box(c, -0.3, -0.19, 0, 0.6, 0.4, 0.27, '#827055');
+      poly(
+        c,
+        [
+          [-6, -7],
+          [-9, -10],
+          [-1, -10],
+          [2, -11],
+          [10, -10],
+          [6, -7],
+          [3, -7],
+          [2, -4],
+          [-3, -4],
+          [-2, -7],
+        ],
+        '#869189',
+        '#515e54',
+      );
+      break;
+    }
+    case 'tall-crystal': {
+      shadow(c, 0, 0, 7, 2);
+      poly(
+        c,
+        [
+          [-6, -3],
+          [-7, -12],
+          [-2, -23],
+          [3, -15],
+          [3, -5],
+          [-1, -1],
+        ],
+        '#83a6a7',
+        '#5f8183',
+      );
+      poly(
+        c,
+        [
+          [-2, -23],
+          [-1, -14],
+          [-2, -3],
+          [-5, -4],
+          [-6, -11],
+        ],
+        '#c2d2bd',
+      );
+      poly(
+        c,
+        [
+          [1, -1],
+          [2, -10],
+          [8, -14],
+          [9, -6],
+          [5, 0],
+        ],
+        '#91a6a3',
+        '#6a837d',
+      );
+      break;
+    }
+    case 'abbey-bell': {
+      for (const x of [-8, 8])
+        line(
+          c,
+          [
+            [x, 1],
+            [x, -21],
+          ],
+          '#716b53',
+          2.4,
+        );
+      line(
+        c,
+        [
+          [-9, -21],
+          [9, -22],
+        ],
+        '#9a8967',
+        2.6,
+      );
+      line(
+        c,
+        [
+          [0, -21],
+          [0, -17],
+        ],
+        '#766b50',
+      );
+      poly(
+        c,
+        [
+          [-6, -6],
+          [-3, -9],
+          [-3, -14],
+          [-1, -16],
+          [2, -16],
+          [4, -13],
+          [4, -9],
+          [7, -6],
+        ],
+        '#9a986e',
+        '#646b58',
+      );
+      oval(c, 0.3, -6, 6.3, 2, '#797d61', '#5d6253');
+      oval(c, 1, -5, 1.2, 1.7, '#aca27b');
+      break;
+    }
+    case 'signpost': {
+      line(
+        c,
+        [
+          [0, 1],
+          [0, -18],
+        ],
+        '#746044',
+        2,
+      );
+      poly(
+        c,
+        [
+          [-6, -16],
+          [5, -17],
+          [8, -15],
+          [5, -13],
+          [-6, -12],
+        ],
+        '#a78e5f',
+        '#645b42',
+      );
+      break;
+    }
+    case 'ice-rock':
+    case 'sand-rock':
+    case 'basalt-rock': {
+      const ice = k === 'ice-rock',
+        basalt = k === 'basalt-rock';
+      shadow(c, 0, 0, 10, 3);
+      for (let i = 0; i < 5; i++) {
+        const x = (r() - 0.5) * 15,
+          y = (r() - 0.5) * 6,
+          w = 3 + r() * 5,
+          h = 3 + r() * (basalt ? 13 : 6);
+        poly(
+          c,
+          [
+            [x - w, y],
+            [x - w * 0.5, y - h],
+            [x + w * 0.5, y - h * 1.1],
+            [x + w, y - 0.6],
+            [x + w * 0.2, y + 2],
+          ],
+          ice ? '#92aaa8' : basalt ? '#514c4d' : '#af9065',
+          ice ? '#708f90' : basalt ? '#434044' : '#8d7756',
+        );
+        poly(
+          c,
+          [
+            [x - w * 0.5, y - h],
+            [x + w * 0.5, y - h * 1.1],
+            [x + w * 0.56, y - h * 0.7],
+            [x - w * 0.4, y - h * 0.65],
+          ],
+          ice ? '#c5d4c9' : basalt ? '#7f6f65' : '#d4b580',
+        );
+      }
+      break;
+    }
+    case 'cinder-spire': {
+      shadow(c, 0, 0, 9, 3);
+      poly(
+        c,
+        [
+          [-7, 0],
+          [-5, -15],
+          [-2, -24],
+          [2, -27],
+          [4, -11],
+          [7, -2],
+          [3, 2],
+        ],
+        '#584e50',
+        '#484347',
+      );
+      poly(
+        c,
+        [
+          [-6, -1],
+          [-3, -15],
+          [1, -25],
+          [0, -10],
+          [-2, -2],
+        ],
+        '#867464',
+      );
+      line(
+        c,
+        [
+          [3, -5],
+          [1, -10],
+          [2, -13],
+        ],
+        '#cd8757',
+      );
+      break;
+    }
+    case 'cactus': {
+      shadow(c, 0, 0, 7, 3);
+      line(
+        c,
+        [
+          [0, 0],
+          [-1, -22],
+        ],
+        '#48634f',
+        5,
+      );
+      line(
+        c,
+        [
+          [0, -8],
+          [-6, -11],
+          [-6, -15],
+        ],
+        '#577455',
+        3,
+      );
+      line(
+        c,
+        [
+          [1, -14],
+          [5, -16],
+          [5, -20],
+        ],
+        '#5e7957',
+        3,
+      );
+      line(
+        c,
+        [
+          [-1, -2],
+          [-2, -19],
+        ],
+        '#93a16a',
+        1,
+      );
+      oval(c, -1, -23, 1.6, 1.2, '#bb8259');
+      break;
+    }
+    case 'palm': {
+      const h = 24 + r() * 12;
+      shadow(c, 0, 0, 13, 3);
+      line(
+        c,
+        [
+          [0, 0],
+          [3, -9],
+          [4, -20],
+          [3, -h],
+        ],
+        '#796c46',
+        3,
+      );
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4,
+          ex = 3 + Math.cos(a) * 16,
+          ey = -h + Math.sin(a) * 7;
+        poly(
+          c,
+          [
+            [3, -h],
+            [ex * 0.6, -h - 4],
+            [ex, ey + 4],
+            [ex * 0.7, ey - 1],
+            [3, -h + 1],
+          ],
+          i % 2 ? '#55754a' : '#839454',
+        );
+      }
+      break;
+    }
+    case 'snow-pine': {
+      tree(c, r, true);
+      for (let i = 0; i < 4; i++) {
+        const n = 3 + i * 2;
+        poly(
+          c,
+          [
+            [-n, -35 + i * 6],
+            [0, -41 + i * 5],
+            [n, -33 + i * 6],
+            [n * 0.35, -34 + i * 6],
+            [0, -35 + i * 6],
+            [-n * 0.5, -33 + i * 6],
+          ],
+          '#c6d2c7',
+        );
+      }
+      break;
+    }
+    case 'willow': {
+      tree(c, r);
+      for (let i = 0; i < 13; i++) {
+        const x = (r() - 0.5) * 27;
+        line(
+          c,
+          [
+            [x, -27 + r() * 4],
+            [x - 1, -19],
+            [x - 3, -12 + r() * 4],
+          ],
+          i % 2 ? '#657a4a' : '#576c48',
+          1.2,
+        );
+      }
+      break;
+    }
+    case 'amber-oak': {
+      shadow(c, 0, 0, 12, 4);
+      poly(
+        c,
+        [
+          [-3, 1],
+          [-1, -21],
+          [-5, -30],
+          [0, -27],
+          [4, -32],
+          [2, -18],
+          [3, -2],
+          [6, 0],
+        ],
+        '#63553a',
+      );
+      for (let i = 0; i < 23; i++) {
+        const a = r() * Math.PI * 2,
+          rad = Math.sqrt(r());
+        const x = Math.cos(a) * 13 * rad,
+          y = -29 + Math.sin(a) * 10 * rad;
+        oval(c, x, y, 5 + r() * 3, 3 + r() * 3, ['#a17c3e', '#af934c', '#8d773f', '#be9a51'][i % 4]);
+      }
+      break;
+    }
+    case 'snow-tuft':
+    case 'heather':
+    case 'reeds': {
+      for (let i = 0; i < 10; i++) {
+        const x = (r() - 0.5) * 15,
+          y = r() * 3,
+          h = 3 + r() * (k === 'reeds' ? 10 : 4);
+        line(
+          c,
+          [
+            [x, y],
+            [x + 1, y - h],
+          ],
+          k === 'snow-tuft' ? '#9baba1' : '#727d4f',
+          1,
+        );
+        rect(
+          c,
+          x + 0.4,
+          y - h - 1,
+          1.5,
+          k === 'reeds' ? 3 : 1.5,
+          k === 'heather' ? '#a78796' : k === 'snow-tuft' ? '#d9dbcb' : '#927851',
+        );
+      }
+      break;
+    }
+    case 'spider': {
+      shadow(c, 0, 0, 8, 2);
+      for (const side of [-1, 1])
+        for (let i = 0; i < 4; i++)
+          line(
+            c,
+            [
+              [side * 3, -4],
+              [side * (7 + i), -9 + i * 2],
+              [side * (11 + i), -3 + i],
+            ],
+            '#504639',
+            1.2,
+          );
+      oval(c, -2, -5, 6, 4, '#6c5545', '#463e34');
+      oval(c, 4, -5, 3, 2.4, '#544637');
+      rect(c, 5, -6, 2, 1, '#c29467');
+      break;
+    }
+    case 'golem':
+    case 'troll': {
+      const stone = k === 'golem';
+      c.save();
+      c.scale(1.14, 1.06);
+      human(c, 'trainer', r, stone ? '#81746a' : '#7b8159');
+      c.restore();
+      for (const side of [-1, 1]) {
+        oval(c, side * 5, -20, 4, 4, stone ? '#79695c' : '#777d53');
+        line(
+          c,
+          [
+            [side * 3, -27],
+            [side * 5, -31],
+            [side * 6, -33],
+          ],
+          stone ? '#ae8057' : '#bca37a',
+          2,
+        );
+      }
+      break;
+    }
+    case 'bandit':
+      human(c, 'player', r, '#825a50');
+      line(
+        c,
+        [
+          [4, -13],
+          [10, -22],
+        ],
+        '#c9b78d',
+        1.5,
+      );
+      break;
+    case 'wraith': {
+      c.save();
+      c.globalAlpha = 0.78;
+      human(c, 'healer', r, '#84988d');
+      c.restore();
+      break;
+    }
+    case 'harpy': {
+      for (const a of [-1, 1])
+        poly(
+          c,
+          [
+            [a * 2, -19],
+            [a * 14, -27],
+            [a * 10, -15],
+            [a * 7, -18],
+            [a * 4, -13],
+          ],
+          '#948b70',
+          '#6f6e55',
+        );
+      human(c, 'banker', r, '#82725d');
+      break;
+    }
     case 'oak':
     case 'tree':
     case 'pine':
@@ -1427,14 +1970,7 @@ function propSprite(c, k, v, r) {
           y = (r() - 0.5) * 5;
         oval(c, x, y - 2, 2.3, 2.1, r() > 0.5 ? '#6b7a42' : '#50673d');
         if (i % 2 === 0)
-          rect(
-            c,
-            x,
-            y - 4,
-            1.5,
-            1.5,
-            k === 'bush' ? '#9ca35f' : ['#d0b16b', '#c39882', '#c0b9a0'][i % 3],
-          );
+          rect(c, x, y - 4, 1.5, 1.5, k === 'bush' ? '#9ca35f' : ['#d0b16b', '#c39882', '#c0b9a0'][i % 3]);
       }
       break;
     }
@@ -1819,7 +2355,7 @@ export function artFor(kind, variant = 0, opts = {}) {
   else if (kind === 'house') building(c, { w: 2, d: 2, kind: 'cottage', roof: 'russet' }, r);
   else if (['player', 'peer', 'vendor', 'healer', 'banker', 'trainer', 'skeleton'].includes(kind))
     human(c, kind, r, opts.color, opts.ghost, opts.step || 0);
-  else if (['sheep', 'rat', 'wolf'].includes(kind)) animal(c, kind, r);
+  else if (['sheep', 'rat', 'wolf', 'iceWolf', 'boar'].includes(kind)) animal(c, kind, r);
   else propSprite(c, kind, variant, r);
   if (kind === 'player' && !opts.ghost) {
     if (opts.weapon === 'staff') {
@@ -1906,9 +2442,24 @@ export function artFor(kind, variant = 0, opts = {}) {
   }
   const spr = { image: cn, ax, ay };
   sprites.set(key, spr);
+  if (sprites.size > 320) sprites.delete(sprites.keys().next().value);
   return spr;
 }
 const palettes = {
+  barrowstone: ['#777d60', '#858468', '#787c60', '#818567'],
+  slagstone: ['#74635f', '#7a6560', '#786962', '#735d59'],
+  glassstone: ['#a19678', '#a49e80', '#9c9379', '#a39a83'],
+  froststone: ['#91a19e', '#a6b2a9', '#97a6a4', '#a7afa9'],
+  abbeytile: ['#687b71', '#708079', '#778577', '#657970'],
+  heath: ['#818574', '#7b836e', '#8d8a77', '#92927b'],
+  moor: ['#8e8265', '#8e896d', '#9a9078', '#8f856d'],
+  snow: ['#c2d0c8', '#b3c3bd', '#d4d8cb', '#c8cfc4'],
+  marsh: ['#586d50', '#627455', '#6b7758', '#657751'],
+  basalt: ['#665957', '#75615c', '#675c58', '#76645d'],
+  dune: ['#c39d68', '#d4b37c', '#cbac76', '#c3a36d'],
+  autumn: ['#a39353', '#a08a50', '#998550', '#a38a58'],
+  palmgrass: ['#748750', '#809154', '#82965a', '#718749'],
+  bridge: ['#9c8460', '#927b5b', '#998666', '#ab946e'],
   cobble: ['#928d72', '#9c9479', '#938c73', '#968c73'],
   grass: ['#788653', '#74814e', '#788352', '#7f8958'],
   moss: ['#64794a', '#63764b', '#6c7b4e', '#6e7e51'],
@@ -1937,7 +2488,9 @@ export function terrainSprite(type, variant) {
   ];
   poly(c, pts, base);
   c.clip();
-  if (type === 'cobble' || type === 'crypt') {
+  if (
+    ['cobble', 'crypt', 'barrowstone', 'slagstone', 'glassstone', 'froststone', 'abbeytile'].includes(type)
+  ) {
     for (let j = -4; j <= 3; j++)
       for (let i = -4; i <= 4; i++) {
         const x = i * 6 + (j % 2) * 3 + rand(),
@@ -1959,7 +2512,7 @@ export function terrainSprite(type, variant) {
         );
         rect(c, x + 1, y, w - 1, 0.65, blend(stone, '#ded1af', 0.18));
       }
-  } else if (type === 'dock') {
+  } else if (type === 'dock' || type === 'bridge') {
     for (let j = -3; j <= 3; j++) {
       let a = j * 0.23;
       edge(
@@ -2019,6 +2572,47 @@ export function terrainSprite(type, variant) {
           0.8,
         );
       }
+  }
+  if (type === 'dune' || type === 'snow' || type === 'basalt' || type === 'marsh') {
+    for (let i = 0; i < 2; i++) {
+      const x = rand() * 26 - 13,
+        y = rand() * 12 - 6;
+      if (type === 'dune' || type === 'snow')
+        line(
+          c,
+          [
+            [x - 4, y],
+            [x, y - 0.7],
+            [x + 5, y + 0.3],
+          ],
+          type === 'dune' ? '#d4b884' : '#d2d8cb',
+          0.75,
+        );
+      else if (type === 'basalt' && variant % 3 === 0)
+        line(
+          c,
+          [
+            [x - 3, y + 1],
+            [x, y],
+            [x + 1, y - 2],
+            [x + 5, y - 2],
+          ],
+          '#8a6b5a',
+          0.7,
+        );
+      else if (type === 'marsh') {
+        oval(c, x, y, 3.8, 1.25, '#667d68');
+        line(
+          c,
+          [
+            [x - 1, y],
+            [x + 1, y],
+          ],
+          '#8c9a78',
+          0.7,
+        );
+      }
+    }
   }
   tiles.set(key, cn);
   return cn;

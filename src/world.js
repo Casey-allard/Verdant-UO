@@ -1,24 +1,9 @@
-import {
-  WORLD_SIZE,
-  spawn,
-  canWalk,
-  terrainAt,
-  getRegion,
-  scenery,
-  buildings,
-  mapEntities,
-  hash,
-} from './map.js';
-import { artFor, terrainSprite, HW, HH } from './world-art.js';
+import { WORLD_SIZE, spawn, canWalk, terrainAt, biomeAt, getRegion, mapEntities, hash } from './map.js';
+import { project, createLandscape } from './world-patches.js';
+import { artFor, HW, HH } from './world-art.js';
 import { canSail } from './sailing.js';
-import {
-  planeX,
-  planeY,
-  relief,
-  geometryBacking,
-  geometryCache,
-  projectionBackend,
-} from './world-projection.js';
+import { realmSky, drawAtmosphere } from './world-atmosphere.js';
+import { peekChunkGeometry, geometryBacking, geometryCache, projectionBackend } from './world-projection.js';
 export {
   WORLD_SIZE,
   spawn as START,
@@ -27,42 +12,11 @@ export {
   getRegion as zoneAt,
 } from './map.js';
 export { projectionBackend };
-const groundOrigin = { x: WORLD_SIZE * HW + 1, y: HH + 1 };
-let terrainLayer;
-function ground() {
-  if (terrainLayer) return terrainLayer;
-  const layer = document.createElement('canvas');
-  layer.width = WORLD_SIZE * HW * 2 + 3;
-  layer.height = WORLD_SIZE * HH * 2 + 3;
-  const ctx = layer.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
-  for (let i = 0; i < WORLD_SIZE * WORLD_SIZE; i++) {
-    const x = i % WORLD_SIZE,
-      y = Math.floor(i / WORLD_SIZE),
-      kind = terrainAt(x, y);
-    // Apply the continuous Verdant terrain field to patch color for the entire map.
-    const tint = Math.floor(Math.abs(relief[i]) * 0.75) % 4;
-    const variant = Math.floor(hash(x, y, 14) * 4) * 4 + tint;
-    const sx = Math.round(groundOrigin.x + planeX[i]),
-      sy = Math.round(groundOrigin.y + planeY[i]);
-    ctx.drawImage(terrainSprite(kind, variant), sx - HW - 1, sy - HH - 1);
-    if (kind === 'water') {
-      const edge = (dx, dy, a, b) => {
-        if (terrainAt(x + dx, y + dy) === 'water') return;
-        ctx.strokeStyle = 'rgba(199,204,166,.62)';
-        ctx.lineWidth = 1.35;
-        ctx.beginPath();
-        ctx.moveTo(sx + a[0], sy + a[1]);
-        ctx.lineTo(sx + b[0], sy + b[1]);
-        ctx.stroke();
-      };
-      edge(0, -1, [0, -HH], [HW, 0]);
-      edge(-1, 0, [-HW, 0], [0, -HH]);
-    }
-  }
-  // The compass rose is inlaid into the harbor market paving. Actors walk over it.
-  const dx = groundOrigin.x + planeX[spawn.y * WORLD_SIZE + spawn.x],
-    dy = groundOrigin.y + planeY[spawn.y * WORLD_SIZE + spawn.x];
+function compass(ctx, ox, oy) {
+  const p = project(spawn.x, spawn.y),
+    dx = p.x + ox,
+    dy = p.y + oy;
+  if (dx < -30 || dy < -20 || dx > ctx.canvas.width + 30 || dy > ctx.canvas.height + 20) return;
   ctx.save();
   ctx.translate(dx, dy);
   ctx.scale(1, 0.5);
@@ -92,30 +46,7 @@ function ground() {
     }
   }
   ctx.restore();
-  terrainLayer = layer;
-  return layer;
 }
-function project(x, y) {
-  if (
-    Number.isInteger(x) &&
-    Number.isInteger(y) &&
-    x >= 0 &&
-    y >= 0 &&
-    x < WORLD_SIZE &&
-    y < WORLD_SIZE
-  ) {
-    const n = y * WORLD_SIZE + x;
-    return { x: planeX[n], y: planeY[n] };
-  }
-  return { x: (x - y) * HW, y: (x + y) * HH };
-}
-const staticObjects = [
-  ...scenery.map((p) => ({
-    ...p,
-    variant: p.args.length ? p.args[0] : Math.floor(hash(p.x, p.y, 49) * 7),
-  })),
-  ...buildings.map((b) => ({ ...b, building: b, kind: 'building', variant: 0 })),
-];
 function ring(c, x, y, color) {
   c.strokeStyle = color;
   c.lineWidth = 1;
@@ -164,7 +95,45 @@ function boundsFor(kind) {
   if (kind === 'fish') return { w: 13, h: 15 };
   return { w: 12, h: 17 };
 }
-export function createWorldView(canvas, { onTile, onEntity } = {}) {
+export function createWorldView(canvas, { onTile, onEntity, onAtmosphere } = {}) {
+  const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const weatherKey = 'shards-of-verdant.weather';
+  let weatherEnabled = true;
+  try {
+    weatherEnabled = localStorage.getItem(weatherKey) !== 'off';
+  } catch {}
+  let lastSkyKey = '',
+    sky = null;
+  function updateSky(focus) {
+    const utc = Date.now(),
+      reducedMotion = motionPreference.matches;
+    const token = [Math.floor(utc / 1000), focus.x, focus.y, weatherEnabled, reducedMotion].join(',');
+    if (token !== lastSkyKey) {
+      const tile = terrainAt(focus.x, focus.y);
+      const biome =
+        tile === 'water' || (focus.x < 64 && focus.y < 64 && focus.y > 25)
+          ? 'coast'
+          : biomeAt(focus.x, focus.y);
+      const next = { ...realmSky(utc, biome, tile === 'crypt'), enabled: weatherEnabled, reducedMotion };
+      const changed = !sky || ['time', 'weather', 'enabled', 'reducedMotion'].some((k) => next[k] !== sky[k]);
+      sky = next;
+      lastSkyKey = token;
+      if (changed) {
+        canvas.dataset.realmTime = sky.time;
+        canvas.dataset.realmWeather = sky.weather;
+        onAtmosphere?.({ ...sky });
+      }
+    }
+    return sky;
+  }
+  function setWeatherEnabled(value) {
+    weatherEnabled = Boolean(value);
+    try {
+      localStorage.setItem(weatherKey, weatherEnabled ? 'on' : 'off');
+    } catch {}
+    dirty = true;
+    return updateSky(model.player || spawn).enabled;
+  }
   const c = canvas.getContext('2d', { alpha: false });
   canvas.dataset.renderer = projectionBackend;
   canvas.dataset.geometryBacking = geometryBacking;
@@ -182,18 +151,20 @@ export function createWorldView(canvas, { onTile, onEntity } = {}) {
     hitboxes = [],
     clickMark = null,
     dirty = true;
+  let actorBins = new Map();
   const tracks = new Map(),
     health = new Map();
   let pulses = [],
     actorId = null;
-  const waterSparkles = [];
-  for (let y = 1; y < WORLD_SIZE; y++)
-    for (let x = 1; x < WORLD_SIZE; x++)
-      if (terrainAt(x, y) === 'water' && hash(x, y, 93) < 0.12)
-        waterSparkles.push({ p: project(x, y), phase: hash(x, y, 102) * Math.PI * 2 });
+  const landscape = createLandscape(() => {
+    dirty = true;
+  });
+  let zoom = 1,
+    lastRenderMs = 0,
+    framesDrawn = 0;
   function resize() {
     const box = canvas.getBoundingClientRect();
-    const scale = box.width < 550 ? 1.45 : 1.72;
+    const scale = Math.max((box.width < 550 ? 1.45 : 1.72) * zoom, box.width / 1000, box.height / 640);
     width = Math.max(1, Math.round(box.width / scale));
     height = Math.max(1, Math.round(box.height / scale));
     if (canvas.width !== width || canvas.height !== height) {
@@ -225,9 +196,8 @@ export function createWorldView(canvas, { onTile, onEntity } = {}) {
   }
   function pick(p) {
     return (
-      hitboxes.findLast(
-        (v) => p.x >= v.x - v.w && p.x <= v.x + v.w && p.y >= v.y - v.h && p.y <= v.y + 2,
-      )?.entity || null
+      hitboxes.findLast((v) => p.x >= v.x - v.w && p.x <= v.x + v.w && p.y >= v.y - v.h && p.y <= v.y + 2)
+        ?.entity || null
     );
   }
   function move(e) {
@@ -285,12 +255,15 @@ export function createWorldView(canvas, { onTile, onEntity } = {}) {
     if (stopped) return;
     frame = requestAnimationFrame(paint);
     if (!width || !height || (!dirty && now - lastPaint < 65) || document.hidden) return;
+    const started = performance.now();
     const delta = lastTime ? Math.min(100, now - lastTime) : 100;
     lastTime = now;
     lastPaint = now;
     dirty = false;
     const player = model.player,
       focus = player || spawn;
+    const atmosphere = updateSky(focus);
+    const ornamentalTime = atmosphere.reducedMotion ? 0 : now;
     const playerPos = player ? track({ ...player, kind: 'player' }, now) : focus,
       target = project(playerPos.x, playerPos.y);
     if (!camera || Math.hypot(camera.x - target.x, camera.y - target.y) > 155) camera = { ...target };
@@ -303,17 +276,28 @@ export function createWorldView(canvas, { onTile, onEntity } = {}) {
       oy = Math.round(height * 0.54 - camera.y),
       visible = (p, mx, my) =>
         p.x + ox >= -mx && p.x + ox <= width + mx && p.y + oy >= -12 && p.y + oy <= height + my;
-    const openSea =
-      terrainAt(focus.x, focus.y) === 'water' || getRegion(focus.x, focus.y) === 'Lantern Isle';
+    const openSea = terrainAt(focus.x, focus.y) === 'water' || getRegion(focus.x, focus.y) === 'Lantern Isle';
     c.fillStyle = openSea ? '#477673' : '#465643';
     c.fillRect(0, 0, width, height);
-    c.drawImage(ground(), Math.round(ox - groundOrigin.x), Math.round(oy - groundOrigin.y));
-    for (const { p, phase } of waterSparkles) {
+    const land = landscape.draw(c, ox, oy, width, height);
+    compass(c, ox, oy);
+    const geo = peekChunkGeometry(focus.x >> 6, focus.y >> 6);
+    if (geo) {
+      canvas.dataset.geometryBacking = geo.backing;
+      canvas.dataset.geometryCache = geo.cache;
+    }
+    canvas.dataset.district = (focus.x >> 6) + ',' + (focus.y >> 6);
+    for (const { p, phase } of land.sparkles) {
       if (!visible(p, 4, 3)) continue;
-      const light = Math.max(0, Math.sin(now / 1100 + phase));
+      const light = Math.max(0, Math.sin(ornamentalTime / 1100 + phase));
       if (light < 0.65) continue;
       c.fillStyle = `rgba(209,222,193,${(light - 0.65) * 0.8})`;
-      c.fillRect(p.x + ox + Math.round(Math.sin(now / 3100 + phase) * 3), p.y + oy, 2 + light * 4, 1);
+      c.fillRect(
+        p.x + ox + Math.round(Math.sin(ornamentalTime / 3100 + phase) * 3),
+        p.y + oy,
+        2 + light * 4,
+        1,
+      );
     }
     if (clickMark && clickMark.until > now) {
       const p = project(clickMark.x, clickMark.y);
@@ -325,10 +309,9 @@ export function createWorldView(canvas, { onTile, onEntity } = {}) {
       );
     }
     const ordered = [];
-    for (const o of staticObjects) {
+    for (const o of land.objects) {
       const p = project(o.x, o.y);
-      if (visible(p, o.building ? 120 : 48, o.building ? 130 : 58))
-        ordered.push({ o, p, depth: o.x + o.y });
+      if (visible(p, o.building ? 120 : 48, o.building ? 130 : 58)) ordered.push({ o, p, depth: o.x + o.y });
     }
     const live = (e, kind, poss) => {
       if (!Number.isFinite(e.x) || !Number.isFinite(e.y) || e.alive === false || e.aboard) return;
@@ -337,7 +320,9 @@ export function createWorldView(canvas, { onTile, onEntity } = {}) {
       if (visible(p, 40, 55))
         ordered.push({ o: { ...pos, kind, entity: e, variant: 0 }, p, depth: pos.x + pos.y + 0.08 });
     };
-    for (const e of model.entities || []) live(e, e.species || e.kind);
+    for (let cy = land.y0 >> 6; cy <= land.y1 >> 6; cy++)
+      for (let cx = land.x0 >> 6; cx <= land.x1 >> 6; cx++)
+        for (const e of actorBins.get(cy * 16 + cx) || []) live(e, e.species || e.kind);
     for (const e of model.corpses || []) live(e, 'corpse');
     for (const peer of model.peers || []) live(peer, 'peer');
     if (player) live(player, 'player', playerPos);
@@ -370,7 +355,7 @@ export function createWorldView(canvas, { onTile, onEntity } = {}) {
       )
         c.globalAlpha = 0.58;
       if (e?.sailing) {
-        const bob = Math.round(Math.sin(now / 450) * 0.65),
+        const bob = Math.round(Math.sin(ornamentalTime / 450) * 0.65),
           facing = e.facing || [0, 1];
         c.save();
         c.translate(x, y + bob);
@@ -387,10 +372,10 @@ export function createWorldView(canvas, { onTile, onEntity } = {}) {
       c.globalAlpha = 1;
       if (o.kind === 'moongate') {
         c.save();
-        c.globalAlpha = 0.35 + 0.2 * Math.sin(now / 380);
+        c.globalAlpha = 0.35 + 0.2 * Math.sin(ornamentalTime / 380);
         c.strokeStyle = '#c6eef2';
         c.beginPath();
-        c.ellipse(x, y - 15, 7 + Math.sin(now / 310), 13.5, 0, 0, Math.PI * 2);
+        c.ellipse(x, y - 15, 7 + Math.sin(ornamentalTime / 310), 13.5, 0, 0, Math.PI * 2);
         c.stroke();
         c.restore();
       }
@@ -398,7 +383,7 @@ export function createWorldView(canvas, { onTile, onEntity } = {}) {
         const sx = x - (o.building.w / 2 - o.building.d + 0.52) * HW,
           sy = y - (o.building.w / 2 + o.building.d - 0.65) * HH - 3.45 * HW;
         for (let i = 0; i < 4; i++) {
-          const t = (now / 3800 + i / 4) % 1;
+          const t = (ornamentalTime / 3800 + i / 4) % 1;
           c.fillStyle = `rgba(205,196,171,${(1 - t) * 0.24})`;
           c.beginPath();
           c.ellipse(
@@ -425,6 +410,7 @@ export function createWorldView(canvas, { onTile, onEntity } = {}) {
         hitboxes.push({ x, y, ...b, entity: e });
       }
     }
+    drawAtmosphere(c, atmosphere, width, height, weatherEnabled, atmosphere.reducedMotion, now);
     pulses = pulses.filter((p) => now - p.at < 760);
     for (const hit of pulses) {
       const time = Math.min(1, (now - hit.at) / 760),
@@ -465,12 +451,13 @@ export function createWorldView(canvas, { onTile, onEntity } = {}) {
     const hot = pointer ? pick(pointer) : null;
     hover = hot?.id || null;
     canvas.style.cursor = hot ? 'pointer' : 'crosshair';
-    const lbl =
-      hot || (model.entities || []).find((e) => e.id === model.selectedId && e.alive !== false);
+    const lbl = hot || (model.entities || []).find((e) => e.id === model.selectedId && e.alive !== false);
     if (lbl) {
       const a = hitboxes.find((v) => v.entity.id === lbl.id);
       if (a) label(c, lbl.name, a.x, a.y - a.h - 7, width);
     }
+    lastRenderMs = performance.now() - started;
+    framesDrawn++;
   }
   frame = requestAnimationFrame(paint);
   function render(state = {}) {
@@ -481,6 +468,26 @@ export function createWorldView(canvas, { onTile, onEntity } = {}) {
       tracks.clear();
       pulses = [];
     }
+    actorBins = new Map();
+    for (const e of state.entities || []) {
+      if (e.alive === false) continue;
+      const key = (e.y >> 6) * 16 + (e.x >> 6);
+      let bin = actorBins.get(key);
+      if (!bin) {
+        bin = [];
+        actorBins.set(key, bin);
+      }
+      bin.push(e);
+    }
+    const activeIds = new Set([
+      player?.id,
+      'player-mana',
+      ...(state.entities || []).map((e) => e.id),
+      ...(state.corpses || []).map((e) => e.id),
+      ...(state.peers || []).map((e) => e.id),
+    ]);
+    for (const id of tracks.keys()) if (!activeIds.has(id)) tracks.delete(id);
+    for (const id of health.keys()) if (!activeIds.has(id)) health.delete(id);
     const lastMana = health.get('player-mana');
     for (const e of [player, ...(state.entities || [])]) {
       if (!e || !Number.isFinite(e.hp) || !Number.isFinite(e.maxHp)) continue;
@@ -507,7 +514,26 @@ export function createWorldView(canvas, { onTile, onEntity } = {}) {
   return {
     render,
     tileAt,
+    setWeatherEnabled,
+    atmosphere() {
+      return { ...updateSky(model.player || spawn) };
+    },
+    setZoom(value) {
+      if (Number.isFinite(value)) {
+        zoom = Math.max(0.75, Math.min(1.6, value));
+        resize();
+      }
+      return zoom;
+    },
+    centerPlayer() {
+      camera = null;
+      dirty = true;
+    },
+    stats() {
+      return { ...landscape.stats(), zoom, lastRenderMs, framesDrawn };
+    },
     destroy() {
+      landscape.clear();
       stopped = true;
       cancelAnimationFrame(frame);
       ro.disconnect();

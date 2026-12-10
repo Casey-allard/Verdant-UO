@@ -1,6 +1,6 @@
 {
   "name": "shards-of-verdant",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,5 +8,7 @@
     "verify:model": "node scripts/verify-model.mjs",
     "test": "node --test"
   },
-  "devDependencies": { "prism-code": "0.11.14" }
+  "devDependencies": {
+    "prism-code": "0.11.14"
+  }
 }

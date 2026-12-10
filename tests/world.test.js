@@ -1,54 +1,62 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WORLD_SIZE, spawn, mapEntities, canWalk, getRegion } from '../src/map.js';
+import {
+  WORLD_SIZE,
+  CHUNK_SIZE,
+  SETTLEMENTS,
+  DUNGEONS,
+  ROAD_LINKS,
+  SEA_LINKS,
+  spawn,
+  mapEntities,
+  canWalk,
+  getRegion,
+} from '../src/map.js';
 import { BERTHS, canSail } from '../src/sailing.js';
 import { createGame } from '../src/game.js';
 import { HW, HH } from '../src/world-art.js';
-import { planeX, planeY, projectionBackend } from '../src/world-projection.js';
+import { getChunkGeometry, projectionBackend } from '../src/world-projection.js';
 
-test('the published VerdantUI SIMD guest projects every world tile correctly', () => {
+test('the published VerdantUI SIMD guest projects every world tile correctly', async () => {
   assert.equal(projectionBackend, 'VerdantUI SIMD128');
-  for (let y = 0; y < WORLD_SIZE; y++)
-    for (let x = 0; x < WORLD_SIZE; x++) {
-      assert.equal(planeX[y * WORLD_SIZE + x], (x - y) * HW);
-      assert.equal(planeY[y * WORLD_SIZE + x], (x + y) * HH);
-    }
-});
-
-function reachedFrom(start, allowed) {
-  const todo = [start],
-    seen = new Set([start.y * WORLD_SIZE + start.x]);
-  for (let i = 0; i < todo.length; i++) {
-    const p = todo[i];
-    for (const [dx, dy] of [
-      [0, 1],
-      [0, -1],
-      [1, 0],
-      [-1, 0],
-    ]) {
-      const x = p.x + dx,
-        y = p.y + dy,
-        key = y * WORLD_SIZE + x;
-      if (!seen.has(key) && allowed(x, y)) {
-        seen.add(key);
-        todo.push({ x, y });
+  for (let cy = 0; cy < 16; cy++)
+    for (let cx = 0; cx < 16; cx++) {
+      const g = await getChunkGeometry(cx, cy);
+      for (let i = 0; i < 4096; i++) {
+        const x = cx * CHUNK_SIZE + (i % 64),
+          y = cy * CHUNK_SIZE + (i >> 6);
+        assert.equal(g.planeX[i], (x - y) * HW);
+        assert.equal(g.planeY[i], (x + y) * HH);
       }
     }
+});
+function verifyPassage(route, passable) {
+  for (let i = 1; i < route.points.length; i++) {
+    const [ax, ay] = route.points[i - 1],
+      [bx, by] = route.points[i],
+      n = Math.max(Math.abs(ax - bx), Math.abs(ay - by));
+    let last = [ax, ay];
+    for (let j = 0; j <= n; j++) {
+      const x = Math.round(ax + ((bx - ax) * j) / n),
+        y = Math.round(ay + ((by - ay) * j) / n);
+      assert.ok(passable(x, y), `${route.name} at ${x},${y}`);
+      if (last[0] !== x && last[1] !== y) {
+        assert.ok(passable(last[0], y), `${route.name} corner ${last[0]},${y}`);
+        assert.ok(passable(x, last[1]), `${route.name} corner ${x},${last[1]}`);
+      }
+      last = [x, y];
+    }
   }
-  return seen;
 }
 test('land and sea paths reach each authored interaction from the appropriate port', () => {
-  const mainland = reachedFrom(spawn, canWalk),
-    island = reachedFrom(BERTHS[1].land, canWalk),
-    sea = reachedFrom(BERTHS[0].water, canSail);
-  for (const entity of mapEntities) {
-    const tile = entity.y * WORLD_SIZE + entity.x;
-    if (getRegion(entity.x, entity.y) === 'Lantern Isle') {
-      assert.equal(mainland.has(tile), false);
-      assert.ok(island.has(tile), entity.name);
-    } else assert.ok(mainland.has(tile), entity.name);
+  for (const route of ROAD_LINKS) verifyPassage(route, canWalk);
+  for (const route of SEA_LINKS) verifyPassage(route, canSail);
+  for (const site of [...mapEntities, ...SETTLEMENTS, ...DUNGEONS])
+    assert.ok(canWalk(site.x, site.y), site.name);
+  for (const berth of BERTHS) {
+    assert.ok(canSail(berth.water.x, berth.water.y), berth.name);
+    assert.ok(canWalk(berth.land.x, berth.land.y), berth.name);
   }
-  for (const b of BERTHS) assert.ok(sea.has(b.water.y * WORLD_SIZE + b.water.x));
 });
 
 test('a sailor can steer, reload afloat, land, salvage treasure and sail home', () => {
@@ -98,4 +106,40 @@ test('a sailor can steer, reload afloat, land, salvage treasure and sail home', 
   click('harbor-mooring');
   assert.equal(player().sailing, false);
   assert.equal(g.getState().region, 'Greyhaven Harbor');
+});
+
+test('the five new dungeon entry courts and station chambers are connected inside their walls', () => {
+  for (const d of DUNGEONS.slice(1)) {
+    const entry = [d.x, d.y - 8],
+      todo = [entry],
+      seen = new Set([entry.join(',')]);
+    for (let i = 0; i < todo.length; i++) {
+      const [x, y] = todo[i];
+      for (const [dx, dy] of [
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+        [0, -1],
+      ]) {
+        const tx = x + dx,
+          ty = y + dy,
+          id = tx + ',' + ty;
+        if (Math.abs(tx - d.x) > 8 || Math.abs(ty - d.y) > 8 || seen.has(id) || !canWalk(tx, ty)) continue;
+        todo.push([tx, ty]);
+        seen.add(id);
+      }
+    }
+    assert.ok(seen.size > 175 && seen.size < 265, d.name + ' has a collision-enclosed interior');
+    for (const [dx, dy] of [
+      [0, 0],
+      [-4, -3],
+      [4, -3],
+      [4, 3],
+      [-4, 3],
+      [2, 5],
+      [-8, 8],
+      [5, -5],
+    ])
+      assert.ok(seen.has(d.x + dx + ',' + (d.y + dy)), `${d.name} chamber ${dx},${dy}`);
+  }
 });

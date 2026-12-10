@@ -147,3 +147,24 @@ test('the fifth innocent killing persists a murderer title after the temporary f
   advance(125000);
   assert.equal(A.open().state().status, 'Murderer');
 });
+
+test('a continental town intercepts enrolled travelers and booked passengers cannot attack or be hit', () => {
+  const { A, B, flush, consent, advance } = pair();
+  consent();
+  A.avatar.transit = { to: 'sunspire' };
+  assert.equal(A.f.attack('B'), false);
+  assert.equal(B.f.attack('A'), false);
+  delete A.avatar.transit;
+  assert.equal(A.f.attack('B'), true);
+  B.avatar.transit = true;
+  flush();
+  assert.equal(B.avatar.hp, 10, 'the target boarded after the steward issued a ruling');
+  delete B.avatar.transit;
+  advance(2100);
+  A.avatar.x = B.avatar.x = 823;
+  A.avatar.y = B.avatar.y = 674;
+  assert.equal(A.f.attack('B'), true);
+  flush();
+  assert.equal(A.f.state().detained, 12);
+  assert.equal(B.avatar.hp, 10, 'Sunspire guards intercepted the strike');
+});

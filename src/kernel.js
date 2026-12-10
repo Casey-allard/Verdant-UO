@@ -71,3 +71,27 @@ export function frontierOutcome(attackerEnrolled, targetEnrolled, guarded) {
   }
   return lawAnswers.get(request);
 }
+
+const commissionAnswers = new Map();
+
+export function canTurnIn(atDestination, hasGoodsOrKills, activeUnpaid) {
+  const request = 'C' + [atDestination, hasGoodsOrKills, activeUnpaid]
+    .map((value) => value === true ? '1' : '0').join('');
+  if (!commissionAnswers.has(request)) commissionAnswers.set(request, Boolean(verdict(request)));
+  return commissionAnswers.get(request);
+}
+
+// Each axis has 1,024 possible tile values. A zero byte means its sector has not
+// been certified yet, so warming every visited tile still costs one KiB total.
+const sectorCache = new Uint8Array(1024);
+
+export function sectorOf(tile) {
+  if (!Number.isInteger(tile) || tile < 0 || tile >= sectorCache.length) return -1;
+  if (!sectorCache[tile]) {
+    const candidate = Math.floor(tile / 64);
+    const request = 'D' + String(tile).padStart(4, '0') + String(candidate).padStart(2, '0');
+    if (!verdict(request)) throw new Error('The rule guest rejected the proposed sector');
+    sectorCache[tile] = candidate + 1;
+  }
+  return sectorCache[tile] - 1;
+}

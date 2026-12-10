@@ -38,3 +38,18 @@ Feature: Shard rules
     When either character is inside the town guard boundary
     Then the guest orders interception
     And in the wilderness the guest permits the strike
+
+  @ATLAS-01 @build
+  Scenario: A continental tile belongs to the unique 64-tile sector whose interval contains it inside the 1024-tile axis
+    Given an axis coordinate and a proposed sector
+    When the map or regional presence resolves that address
+    Then tiles at the shared border belong to the next sector
+    And no coordinate belongs to two sectors
+    And tile 1023 belongs to sector 15 and tile 1024 has no sector
+
+  @CONTRACT-01 @build
+  Scenario: A regional contract pays only at its destination with the required contribution and an active unpaid receipt
+    Given an accepted regional commission asks for goods or verified kills
+    When the character presents it to the destination authority
+    Then an active unpaid receipt and sufficient contribution permit turn-in
+    And an already paid receipt, wrong destination or insufficient contribution prevents payout

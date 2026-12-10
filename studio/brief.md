@@ -13,3 +13,8 @@ The historically grounded design and implementation frontier are in [the classic
 ## Release traceability
 
 The release refinements in `design.jsonl` name their parent requirement, the game entry points implementing the behavior and the checks that exercise it. The Studio admission API emits these fields into the requirement register. The repository verifier resolves every file and anchor in the requirement's implementation evidence. The game tests and formal proof checks run separately. [Generated requirement register](model/requirements.json) · [Studio reproducer](../scripts/verify-studio.mjs)
+
+
+## Continental release
+
+The Open Marches additions retain the Greyhaven save layout and specify a 1,024 by 1,024 tile world with 256 districts. Formal requirements cover tile addressing and the decision to pay an active commission. Other refinements bind the playable atlas, local markets, passage, treasure survey, five expeditions, guild charters and an operator steward to their source and acceptance evidence. The original 64 by 64 release provides the archived character used in the migration check. [Release model](../docs/model-and-engine.md) · [Original release](https://github.com/Casey-allard/Verdant-UO/commit/c2da588bd27df14c63ae83d014b38639ca4b1b9c)

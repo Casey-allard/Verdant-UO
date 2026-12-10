@@ -155,7 +155,7 @@ test('portable archives retain marked locations and timed magic, and accept a ga
   const { MARKED_RUNES } = await import('../src/magery.js');
   const g = createGame({ identity: session.prism, storage: storage() });
   const c = g.createCharacter({ name: 'Len', template: 'mage' }).character;
-  const rune = Object.values(MARKED_RUNES).find((r) => r.x !== c.x);
+  const rune = MARKED_RUNES['rune-32-31'];
   c.selectedRune = rune.id;
   c.effects = { armorUntil: Date.now() + 5000 };
   c.gate = {
@@ -179,7 +179,7 @@ test('portable archives retain marked locations and timed magic, and accept a ga
       r.c.effects.armorUntil = -1;
     },
     (r) => {
-      r.c.gate.to = { x: 999, y: 1 };
+      r.c.gate.to = { x: 99999, y: 1 };
     },
     (r) => {
       r.c.selectedRune = 'unknown-rune';

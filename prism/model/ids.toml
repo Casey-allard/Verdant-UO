@@ -43,3 +43,17 @@ level = "build"
 suite = "shard"
 statement = "An enrolled pair in guarded territory triggers intervention and a wilderness pair can strike"
 theorems = ["App.frontier_respects_guarded_ground"]
+
+[[id]]
+id = "ATLAS-01"
+level = "build"
+suite = "shard"
+statement = "A continental tile belongs to the unique 64-tile sector whose interval contains it inside the 1024-tile axis"
+theorems = ["App.sector_address_obeys_interval", "App.sector_address_unique"]
+
+[[id]]
+id = "CONTRACT-01"
+level = "build"
+suite = "shard"
+statement = "A regional contract pays only at its destination with the required contribution and an active unpaid receipt"
+theorems = ["App.turn_in_requires_all_terms"]

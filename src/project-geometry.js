@@ -1,7 +1,7 @@
 import { loadGuest } from './wasm.js';
 import { TILE_COUNT, MATRIX_BYTES, SLAB_BYTES } from './geometry-format.js';
 import { readWorldGeometry } from './world-geometry.js';
-import { HW, HH } from './world-art.js';
+import { HW, HH } from './projection-scale.js';
 
 export async function projectGeometry(storageOptions) {
   const rows = TILE_COUNT,

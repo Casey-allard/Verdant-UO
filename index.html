@@ -6,11 +6,11 @@
     <meta name="theme-color" content="#101513" />
     <meta
       name="description"
-      content="Enter Greyhaven Harbor, a classless fantasy role-playing world inspired by the Second Age of Ultima Online."
+      content="Explore the Open Marches, a classless online fantasy world of twelve settlements, regional trade, seafaring and dungeon expeditions."
     />
     <title>Shards of Verdant · Realm Gate</title>
     <link rel="icon" href="./assets/ui/crest.svg" type="image/svg+xml" />
-    <link rel="preload" as="image" href="./assets/illustrations/greyhaven.webp" />
+    <link rel="preload" as="image" href="./assets/illustrations/open-marches.webp" />
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
@@ -35,7 +35,8 @@
           >
             <svg class="icon"><use href="./assets/ui/glyphs.svg#mute"></use></svg></button
           ><button type="button" id="identity" class="identity-btn">
-            <svg class="icon"><use href="./assets/ui/glyphs.svg#gem"></use></svg><span>Prism ID</span>
+            <svg class="icon"><use href="./assets/ui/glyphs.svg#gem"></use></svg
+            ><span>Prism ID</span>
           </button>
         </div>
       </div>
@@ -45,27 +46,29 @@
         <span><i class="diamond"></i> Realm gateway</span
         ><span class="shard-label"><i class="status-dot"></i> Greyhaven shard</span>
       </div>
+      <p id="meeting-banner" hidden></p>
       <div class="gate-grid">
-        <section class="hero inset-frame" aria-label="Welcome to Greyhaven Harbor">
+        <section class="hero inset-frame" aria-label="The Open Marches">
           <img
             class="hero-art"
-            src="./assets/illustrations/greyhaven.webp"
-            alt="A lantern-lit harbor winds below a turreted castle at dusk."
+            src="./assets/illustrations/open-marches.webp"
+            alt="A traveler looks across a river valley toward distant settlements and snowcapped mountains."
             fetchpriority="high"
           />
           <div class="hero-shade"></div>
           <i class="corner a"></i><i class="corner b"></i><i class="corner c"></i
           ><i class="corner d"></i>
           <div class="hero-content">
-            <div class="eyebrow hero-kicker"><span></span> A classic online role-playing world</div>
+            <div class="eyebrow hero-kicker"><span></span> The Open Marches</div>
             <h1>Shards <em>of</em><br />Verdant</h1>
             <p>
-              Make your name on the shores of Greyhaven.<br class="wide" />
-              Every trade, spell, and blade is learned by doing.
+              Cross the high roads, sail the straits, and make your name<br class="wide" />
+              in twelve settlements across the Marches.
             </p>
           </div>
           <button class="hero-place" data-open="atlas">
-            <svg class="icon"><use href="./assets/ui/glyphs.svg#pin"></use></svg> Greyhaven Harbor
+            <svg class="icon"><use href="./assets/ui/glyphs.svg#pin"></use></svg> Explore the world
+            atlas
             <svg class="icon tiny"><use href="./assets/ui/glyphs.svg#arrow-up"></use></svg>
           </button>
         </section>
@@ -103,6 +106,8 @@
                 <svg class="icon"><use href="./assets/ui/glyphs.svg#dice"></use></svg>
               </button>
             </div>
+            <label class="field-label" for="starting-town">Starting settlement</label>
+            <select id="starting-town" name="home"></select>
             <p id="form-error" class="error" role="alert"></p>
             <button type="submit" class="gold-button enter" disabled>
               <span>Enter realm</span
@@ -123,6 +128,28 @@
           </div>
         </section>
       </div>
+      <section class="expedition-shelf" aria-label="Featured expeditions">
+        <div class="heading-row">
+          <h2>Into the Marches</h2>
+          <span class="ornament-rule"></span
+          ><button class="gate-link" data-open="atlas">Browse atlas ↗</button>
+        </div>
+        <div class="expedition-cards">
+          <button data-open="atlas" data-destination="rootbound-barrow">
+            <img src="./assets/illustrations/rootbound-barrow.webp" alt="" loading="lazy" /><span
+              ><small>Alderwick woodlands</small><strong>Rootbound Barrow</strong></span
+            ></button
+          ><button data-open="atlas" data-destination="drowned-abbey">
+            <img src="./assets/illustrations/drowned-abbey.webp" alt="" loading="lazy" /><span
+              ><small>The western strait</small><strong>Drowned Abbey</strong></span
+            ></button
+          ><button data-open="atlas" data-destination="frostwound">
+            <img src="./assets/illustrations/frostwound.webp" alt="" loading="lazy" /><span
+              ><small>Frostwatch highlands</small><strong>Frostwound</strong></span
+            >
+          </button>
+        </div>
+      </section>
       <section class="handbook">
         <div class="heading-row">
           <h2>Traveler’s field guide</h2>
@@ -137,7 +164,8 @@
     <main class="shell" id="play" hidden></main>
     <footer class="site-footer">
       <div class="footer-inner">
-        <span><i class="diamond"></i> Shards of Verdant</span><small>Built with Verdant Engine</small
+        <span><i class="diamond"></i> Shards of Verdant</span
+        ><small>Built with Verdant Engine</small
         ><a href="https://github.com/Casey-allard/Verdant-UO" target="_blank" rel="noopener"
           >Project repository
           <svg class="icon tiny"><use href="./assets/ui/glyphs.svg#arrow-up"></use></svg

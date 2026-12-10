@@ -2,15 +2,21 @@ import { WebRtcTransportNode } from '../vendor/stitch/src/layer5-transport/index
 import { ResourceAdmission } from '../vendor/stitch/src/layer2-schedulers/policy.js';
 import { isKappa, logFromRecords, signAction, verifyAction } from '../vendor/stitch/src/prism-id.js';
 import { configuredIce } from './ice-settings.js';
+import { configuredDiscovery, OperatorDiscoveryTransport } from './discovery.js';
+import { retainStitchSubscription } from './relay-reconnect.js';
 import { readGate } from './magery.js';
+import { sectorOf } from './kernel.js';
 import { WORLD_SIZE } from './map.js';
 import { createParty } from './party.js';
 import { loadOrCreateSession } from './prism-identity.js';
 
-const CHANNEL = 'verdant-uo-greyhaven-v1';
+const CHANNEL = 'verdant-uo-greyhaven-v2';
 const ACTION = 'verdant-uo/join-shard';
 const AUDIENCE = 'urn:verdant-uo:greyhaven:1';
-const PROTOCOL = 'verdant-uo/shard/1';
+const PROTOCOL = 'verdant-uo/shard/2';
+// Reserve headroom under Stitch’s 512 KiB application-message limit for the chronicle.
+const MAX_WORLD_BYTES = 400 * 1024;
+const encoder = new TextEncoder();
 const MAX_PEERS = 16;
 const HEARING_TILES = 12;
 
@@ -28,31 +34,47 @@ function plainText(value, limit) {
   );
 }
 
-function position(value) {
-  return Number.isSafeInteger(value) && value >= 0 && value < 4096;
+function tile(value) {
+  return Number.isSafeInteger(value) && value >= 0 && value < WORLD_SIZE;
+}
+function vitality(value) {
+  return Number.isSafeInteger(value) && value >= 0 && value <= 4095;
+}
+function sameSector(a, b) {
+  return a && b && sectorOf(a.x) === sectorOf(b.x) && sectorOf(a.y) === sectorOf(b.y);
+}
+function areaOfInterest(a, b) {
+  return (
+    a &&
+    b &&
+    Math.abs(sectorOf(a.x) - sectorOf(b.x)) <= 1 &&
+    Math.abs(sectorOf(a.y) - sectorOf(b.y)) <= 1
+  );
+}
+function packetBytes(value) {
+  return encoder.encode(JSON.stringify(value)).length;
+}
+export function invitedSteward() {
+  const id = new URL(location.href).searchParams.get('steward');
+  if (id !== null && !isKappa(id))
+    throw new Error('This realm invitation contains an invalid steward ID.');
+  return id;
 }
 
 function avatar(value) {
-  if (
-    !value ||
-    !plainText(value.name, 48) ||
-    !position(value.x) ||
-    value.x >= WORLD_SIZE ||
-    !position(value.y) ||
-    value.y >= WORLD_SIZE
-  )
-    return null;
+  if (!value || !plainText(value.name, 48) || !tile(value.x) || !tile(value.y)) return null;
   return {
     name: value.name,
     x: value.x,
     y: value.y,
     sailing: value.sailing === true,
+    transit: value.transit === true,
     gate: readGate(value.gate),
     color: typeof value.color === 'string' && /^#[0-9a-f]{6}$/i.test(value.color) ? value.color : null,
     characterId: plainText(value.characterId, 80) ? value.characterId : null,
     dead: value.dead === true,
-    hp: position(value.hp) ? value.hp : null,
-    maxHp: position(value.maxHp) ? value.maxHp : null,
+    hp: vitality(value.hp) ? value.hp : null,
+    maxHp: vitality(value.maxHp) ? value.maxHp : null,
     profession: plainText(value.profession, 48) ? value.profession : 'Adventurer',
   };
 }
@@ -85,6 +107,32 @@ function validTrade(packet, senderChar, recipientChar) {
     packet.toChar === recipientChar &&
     new TextEncoder().encode(JSON.stringify(packet)).length <= 2500
   );
+}
+
+function worldIntentPacket(value) {
+  if (!value || !plainText(value.requestId, 80)) return null;
+  const { kind, id, requestId, wave, beat, style } = value;
+  if (kind === 'cottage') {
+    const { op, x, y, guest, revision } = value;
+    if (!tile(x) || !tile(y)) return null;
+    if (op === 'register') return { kind, op, x, y, requestId };
+    if (
+      (op === 'grant' || op === 'revoke') &&
+      isKappa(guest) &&
+      Number.isSafeInteger(revision) &&
+      revision > 0
+    )
+      return { kind, op, x, y, guest, revision, requestId };
+    return null;
+  }
+  if (!plainText(id, 96)) return null;
+  if (kind === 'harvest') return { kind, id, requestId };
+  if (!plainText(wave, 80) || !Number.isSafeInteger(beat) || beat < 1 || beat > 128) return null;
+  if ((kind === 'sentinel-strike' && id === 'tideglass-sentinel') || kind === 'expedition')
+    return { kind, id, requestId, wave, beat };
+  if (kind === 'hunt-strike' && ['melee', 'bow', 'spell'].includes(style))
+    return { kind, id, requestId, wave, beat, style };
+  return null;
 }
 
 // A new bounded traffic allowance starts every 5 seconds. Each upstream queue
@@ -127,43 +175,64 @@ export async function joinShard({
   onWorldIntent = () => {},
   onFrontier = () => {},
   onTrade = () => {},
+  onGuild = () => {},
+  steward = invitedSteward(),
+  service = false,
+  getChronicle,
+  onRealm = () => {},
   onPartyNotice = () => {},
   onPartyAid = () => {},
   publicSignaling = true,
+  discoveryUrl = configuredDiscovery(),
+  room = null,
   iceServers = configuredIce(),
 } = {}) {
   if (!globalThis.RTCPeerConnection || !globalThis.crypto?.subtle) {
     throw new Error('Stitch needs a secure browser with WebRTC support.');
   }
-  let self = avatar(character);
-  if (!self) throw new Error('Choose a character before joining the shard.');
+  let self = service ? null : avatar(character);
+  if (!service && !self) throw new Error('Choose a character before joining the shard.');
   const session = await loadOrCreateSession();
+  if (steward !== null && !isKappa(steward)) throw new Error('Invalid steward identity.');
+  if (service !== (session.prism === steward))
+    throw new Error('A durable realm needs its pinned operator device to host it.');
+  if (room !== null && (!/^[a-z0-9-]{1,40}$/.test(room) || steward))
+    throw new Error('Invalid meeting room.');
+  const audience = steward ? AUDIENCE + '/' + steward : room ? AUDIENCE + '/room/' + room : AUDIENCE;
+  const channel = steward ? 'vuo2-' + steward.slice(7, 47) : room ? 'vuo2-room-' + room : CHANNEL;
   const peers = new Map();
   const joinedAt = Date.now();
   let closed = false,
-    leader = session.prism,
+    leader = steward || session.prism,
     relay = 'connecting';
   let lastStatus = '',
-    dirty = false,
-    lastWorld = '';
-  const mesh = new WebRtcTransportNode({
-    channelKey: CHANNEL,
+    dirty = false;
+  let interestChanged = false,
+    chronicle = null,
+    pendingIntents = 0;
+  let intentTail = Promise.resolve();
+  const options = {
+    channelKey: channel,
     peerId: crypto.randomUUID(),
     publicSignaling,
     iceServers,
     publicRelayConsent: () => false,
     admission: new ShardAdmission(),
     onEvent: event,
-  });
+  };
+  const mesh =
+    publicSignaling && discoveryUrl
+      ? new OperatorDiscoveryTransport(options, discoveryUrl)
+      : new WebRtcTransportNode(options);
   mesh.maxPeers = MAX_PEERS;
   const current = (peer) => !closed && peers.get(peer.route) === peer;
   const verified = () => [...peers.values()].filter((p) => p.id);
   const party = createParty({
     available: () =>
       verified()
-        .filter((p) => p.avatar)
+        .filter((p) => !p.service && p.avatar)
         .map((p) => ({ ...p.avatar, id: p.id })),
-    local: () => self,
+    local: () => ({ ...self, id: session.prism }),
     notice: onPartyNotice,
     aid: onPartyAid,
     send(id, packet) {
@@ -173,15 +242,39 @@ export async function joinShard({
       return send(p.route, 'party', { value: packet });
     },
   });
+  const players = () => verified().filter((p) => !p.service && p.avatar);
+  const roster = () => players().map((p) => ({ ...p.avatar, id: p.id }));
   function status() {
-    const count = verified().length;
+    const count = verified().filter((p) => !p.service).length;
+    if (steward) {
+      const online = service || verified().some((p) => p.service && p.id === steward);
+      const state = online ? 'connected' : relay === 'unavailable' ? 'degraded' : 'discovering';
+      const detail = online
+        ? 'Persistent realm · ' +
+          count +
+          ' fellow traveller' +
+          (count === 1 ? '' : 's') +
+          (relay === 'unavailable' ? ' · discovery unavailable' : '')
+        : relay === 'unavailable'
+          ? 'Discovery unavailable · steward offline'
+          : 'Waiting for the pinned realm steward';
+      if (detail !== lastStatus) {
+        lastStatus = detail;
+        onStatus({ state, detail, steward, durable: online, signaling: relay });
+      }
+      return;
+    }
     const state = count ? 'connected' : relay === 'unavailable' ? 'degraded' : 'discovering';
     const detail = count
-      ? `Connected to ${count} traveller${count === 1 ? '' : 's'}`
+      ? `Connected to ${count} traveller${count === 1 ? '' : 's'}` +
+        (relay === 'unavailable' ? ' · discovery unavailable' : '')
       : relay === 'unavailable'
-        ? 'Public discovery unavailable · local play continues'
+        ? (discoveryUrl ? 'Operator discovery unavailable' : 'Public discovery unavailable') +
+          ' · local play continues'
         : relay === 'ready'
-          ? 'Listening for travellers on Stitch'
+          ? discoveryUrl
+            ? 'Listening for travellers via ' + new URL(discoveryUrl).host
+            : 'Listening for travellers on Stitch'
           : 'Searching for travellers';
     if (detail === lastStatus) return;
     lastStatus = detail;
@@ -190,8 +283,8 @@ export async function joinShard({
   function presence() {
     party.touch();
     onPresence(
-      verified()
-        .filter((p) => p.avatar)
+      players()
+        .filter((p) => areaOfInterest(self, p.avatar))
         .map((p) => ({ ...p.avatar, id: p.id })),
     );
   }
@@ -200,10 +293,10 @@ export async function joinShard({
     // Prefer an incumbent to avoid replacing a populated shard with a new
     // traveller’s empty map. Genesis digest breaks same-millisecond ties.
     candidates.sort((a, b) => a.joinedAt - b.joinedAt || a.id.localeCompare(b.id, 'en'));
-    const next = candidates[0].id;
+    const next = steward || candidates[0].id;
     if (next !== leader) {
       leader = next;
-      lastWorld = '';
+      for (const peer of verified()) delete peer.worldImage;
       onAuthority(leader === session.prism);
     }
     status();
@@ -217,19 +310,35 @@ export async function joinShard({
     }
   }
   function hears(other) {
-    return other && Math.max(Math.abs(self.x - other.x), Math.abs(self.y - other.y)) <= HEARING_TILES;
+    return (
+      self && other && Math.max(Math.abs(self.x - other.x), Math.abs(self.y - other.y)) <= HEARING_TILES
+    );
   }
-  function fanout(type, data) {
-    let submitted = false;
-    for (const p of verified()) submitted = send(p.route, type, data) || submitted;
-    return submitted;
-  }
-  function world(force = false) {
-    if (leader !== session.prism || !getWorld || !verified().length) return;
+  function world(force = false, recipient = null) {
+    const destinations = recipient ? [recipient] : verified();
+    if (leader !== session.prism || !getWorld || !destinations.length) return;
     const value = getWorld();
     const bytes = JSON.stringify(value);
-    if (!bytes || bytes.length > 24576 || (!force && bytes === lastWorld)) return;
-    if (fanout('world', { value })) lastWorld = bytes;
+    if (!bytes || encoder.encode(bytes).length > MAX_WORLD_BYTES) {
+      onStatus({
+        state: 'degraded',
+        detail: 'Shared world exceeds the current network snapshot limit.',
+      });
+      return;
+    }
+    const summary = service ? getChronicle?.() : null;
+    const revision = summary?.revision ?? null;
+    // An accepted send for one peer cannot acknowledge another peer's queue.
+    // Retry lagging peers first when an epoch or SCTP back-pressure clears.
+    destinations.sort((a, b) => (a.worldAt || 0) - (b.worldAt || 0));
+    for (const p of destinations) {
+      if (!force && p.worldImage === bytes && p.worldRevision === revision) continue;
+      if (send(p.route, 'world', { value, chronicle: summary ?? null })) {
+        p.worldImage = bytes;
+        p.worldRevision = revision;
+        p.worldAt = performance.now();
+      }
+    }
   }
   function drop(route) {
     const peer = peers.get(route);
@@ -259,7 +368,6 @@ export async function joinShard({
       windowStart: 0,
       count: 0,
       lastChat: 0,
-      lastIntent: 0,
     };
     peers.set(route, peer);
     peer.timeout = setTimeout(() => {
@@ -284,8 +392,8 @@ export async function joinShard({
       const proof = await signAction(
         session,
         ACTION,
-        { nonce: m.nonce, from: mesh.routingPeerId, to: route, joinedAt },
-        { now: Date.now(), audience: AUDIENCE },
+        { nonce: m.nonce, from: mesh.routingPeerId, to: route, joinedAt, service, steward },
+        { now: Date.now(), audience },
       );
       if (current(peer)) send(route, 'identity', { records: [...session.log.values()], proof });
       return;
@@ -300,6 +408,8 @@ export async function joinShard({
         body.prism === session.prism ||
         body.action !== ACTION ||
         p?.nonce !== peer.challenge ||
+        p.steward !== steward ||
+        p.service !== (body.prism === steward) ||
         p.from !== route ||
         p.to !== mesh.routingPeerId ||
         !Array.isArray(m.records) ||
@@ -315,7 +425,7 @@ export async function joinShard({
       const evidence = structuredClone({ records: m.records, proof: m.proof });
       const log = await logFromRecords(evidence.records);
       const decision = await verifyAction(body.prism, log, evidence.proof, {
-        audience: AUDIENCE,
+        audience,
         now: Date.now(),
         window: 60000,
       });
@@ -323,19 +433,20 @@ export async function joinShard({
       if (!decision.allowed || verified().some((other) => other.id === body.prism))
         return disconnect(peer);
       peer.id = body.prism;
+      peer.service = p.service;
       peer.joinedAt = p.joinedAt;
       clearTimeout(peer.timeout);
       elect();
       send(route, 'ready');
-      send(route, 'presence', { avatar: self });
-      world(true);
+      if (self) send(route, 'presence', { avatar: self });
+      world(true, peer);
       return;
     }
     if (!peer.id) return;
     if (m.type === 'ready') {
-      send(route, 'presence', { avatar: self });
-      world(true);
-    } else if (m.type === 'presence') {
+      if (self) send(route, 'presence', { avatar: self });
+      world(true, peer);
+    } else if (m.type === 'presence' && !peer.service) {
       const next = avatar(m.avatar);
       if (next) {
         peer.avatar = next;
@@ -344,6 +455,7 @@ export async function joinShard({
     } else if (
       m.type === 'trade' &&
       peer.avatar &&
+      self &&
       validTrade(m.value, peer.avatar.characterId, self.characterId)
     ) {
       if (now - (peer.tradeAt || 0) >= 1000) {
@@ -352,6 +464,21 @@ export async function joinShard({
       }
       peer.tradeCount = (peer.tradeCount || 0) + 1;
       if (peer.tradeCount <= 12) onTrade(structuredClone(m.value), { ...peer.avatar, id: peer.id });
+    } else if (
+      m.type === 'guild' &&
+      !service &&
+      peer.avatar &&
+      m.value &&
+      typeof m.value === 'object' &&
+      !Array.isArray(m.value) &&
+      packetBytes(m.value) <= 49152
+    ) {
+      if (now - (peer.guildAt || 0) >= 1000) {
+        peer.guildAt = now;
+        peer.guildCount = 0;
+      }
+      peer.guildCount = (peer.guildCount || 0) + 1;
+      if (peer.guildCount <= 8) onGuild(structuredClone(m.value), { ...peer.avatar, id: peer.id });
     } else if (
       m.type === 'frontier' &&
       peer.avatar &&
@@ -367,7 +494,7 @@ export async function joinShard({
       peer.frontierCount = (peer.frontierCount || 0) + 1;
       if (peer.frontierCount <= 10)
         onFrontier(peer.id, structuredClone(m.value), { ...peer.avatar, id: peer.id });
-    } else if (m.type === 'party' && peer.avatar) {
+    } else if (m.type === 'party' && !service && peer.avatar) {
       const from = { ...peer.avatar, id: peer.id, nextInvite: peer.nextInvite };
       party.receive(from, m.value);
       peer.nextInvite = from.nextInvite;
@@ -382,31 +509,40 @@ export async function joinShard({
     } else if (
       m.type === 'world' &&
       peer.id === leader &&
-      JSON.stringify(m.value || null).length <= 24576
+      packetBytes(m.value ?? null) <= MAX_WORLD_BYTES
     ) {
+      if (peer.service && m.chronicle && packetBytes(m.chronicle) <= 65536) {
+        chronicle = structuredClone(m.chronicle);
+        onRealm(chronicle);
+      }
       onWorld(m.value);
-    } else if (
-      m.type === 'intent' &&
-      leader === session.prism &&
-      peer.avatar &&
-      now - peer.lastIntent >= 200 &&
-      plainText(m.value?.requestId, 80) &&
-      ((m.value.kind === 'harvest' && plainText(m.value.id, 96)) ||
-        (m.value.kind === 'sentinel-strike' &&
-          m.value.id === 'tideglass-sentinel' &&
-          plainText(m.value.wave, 80) &&
-          Number.isSafeInteger(m.value.beat) &&
-          m.value.beat > 0 &&
-          m.value.beat <= 128))
-    ) {
-      peer.lastIntent = now;
-      onWorldIntent(m.value, peer.id, {
-        x: peer.avatar.x,
-        y: peer.avatar.y,
-        dead: peer.avatar.dead,
-        characterId: peer.avatar.characterId,
-      });
-      world(true);
+    } else if (m.type === 'intent' && leader === session.prism && peer.avatar && !peer.avatar.transit) {
+      const intent = worldIntentPacket(m.value);
+      if (!intent || pendingIntents >= 32) return;
+      if (now - (peer.intentAt ?? -1000) >= 1000) {
+        peer.intentAt = now;
+        peer.intentCount = 0;
+      }
+      if (++peer.intentCount > 6) return;
+      const actor = { ...peer.avatar, id: peer.id };
+      pendingIntents++;
+      intentTail = intentTail
+        .then(async () => {
+          if (
+            !current(peer) ||
+            leader !== session.prism ||
+            peer.avatar?.characterId !== actor.characterId
+          )
+            return;
+          const changed = await onWorldIntent(intent, actor.id, actor);
+          world(changed === false, changed === false ? peer : null);
+        })
+        .catch(() => {
+          onStatus({ state: 'degraded', detail: 'Shared-world update could not be committed.' });
+        })
+        .finally(() => {
+          pendingIntents--;
+        });
     }
   }
   function event(e) {
@@ -432,27 +568,30 @@ export async function joinShard({
     }
   }
   mesh.connect();
-  // Surface blocked rendezvous even when an upstream socket closes without
-  // emitting a mesh event. Established data channels continue independently.
-  if (mesh.ws) {
-    const unavailable = () => {
-      if (!closed) {
-        relay = 'unavailable';
-        status();
-      }
-    };
-    mesh.ws.addEventListener('error', unavailable);
-    mesh.ws.addEventListener('close', unavailable);
-  }
+  const releaseSubscription = retainStitchSubscription(mesh, () => {
+    if (!closed) {
+      relay = 'unavailable';
+      status();
+    }
+  });
   if (publicSignaling && !mesh.ws) relay = 'unavailable';
   status();
-  onAuthority(true);
+  onAuthority(leader === session.prism);
   let ticks = 0;
   const timer = setInterval(() => {
     ticks++;
-    if (dirty || ticks % 20 === 0) {
-      fanout('presence', { avatar: self });
+    if (self && (dirty || ticks % 20 === 0)) {
+      const broad = interestChanged || ticks % 20 === 0;
+      const companions = new Set(party.state().members.map((p) => p.id));
+      for (const p of verified()) {
+        if (broad || p.id === leader || companions.has(p.id) || areaOfInterest(self, p.avatar))
+          send(p.route, 'presence', { avatar: self });
+      }
       dirty = false;
+      if (interestChanged) {
+        interestChanged = false;
+        presence();
+      }
     }
     if (ticks % 4 === 0) world(ticks % 40 === 0);
   }, 250);
@@ -463,6 +602,7 @@ export async function joinShard({
     for (const peer of peers.values()) clearTimeout(peer.timeout);
     peers.clear();
     party.close();
+    releaseSubscription();
     mesh.close();
     removeEventListener('pagehide', close);
     onAuthority(true);
@@ -475,17 +615,39 @@ export async function joinShard({
     publishWorld() {
       world();
     },
-    getPeers() {
-      return verified()
-        .filter((p) => p.avatar)
-        .map((p) => ({ ...p.avatar, id: p.id }));
+    getPeers: roster,
+    getChronicle() {
+      return structuredClone(service ? (getChronicle?.() ?? null) : chronicle);
+    },
+    getRealm() {
+      return { steward, available: service || verified().some((p) => p.service) };
+    },
+    getFrontierLeader() {
+      return [{ id: session.prism, joinedAt, service }, ...verified()]
+        .filter((p) => !p.service)
+        .sort((a, b) => a.joinedAt - b.joinedAt || a.id.localeCompare(b.id, 'en'))[0]?.id;
+    },
+    guildSend(id, value) {
+      const peer = players().find((p) => p.id === id);
+      if (
+        !self ||
+        !peer ||
+        !value ||
+        typeof value !== 'object' ||
+        Array.isArray(value) ||
+        packetBytes(value) > 49152
+      )
+        return false;
+      if (dirty) send(peer.route, 'presence', { avatar: self });
+      return send(peer.route, 'guild', { value });
     },
     getLeader() {
       return leader;
     },
     tradeSend(id, value) {
       const peer = verified().find((p) => p.id === id);
-      if (!peer?.avatar || !validTrade(value, self.characterId, peer.avatar.characterId)) return false;
+      if (!self || !peer?.avatar || !validTrade(value, self.characterId, peer.avatar.characterId))
+        return false;
       send(peer.route, 'presence', { avatar: self });
       return send(peer.route, 'trade', { value });
     },
@@ -498,14 +660,16 @@ export async function joinShard({
       )
         return false;
       const peer = verified().find((p) => p.id === id);
-      if (!peer?.avatar) return false;
+      if (!self || !peer?.avatar) return false;
       send(peer.route, 'presence', { avatar: self });
       return send(peer.route, 'frontier', { value });
     },
     update(value) {
+      if (!self) return;
       const next = avatar({ ...self, ...value });
       if (next && sameGate(self.gate, next.gate)) next.gate = self.gate;
       if (next && Object.keys(next).some((k) => next[k] !== self[k])) {
+        interestChanged ||= !sameSector(self, next);
         self = next;
         dirty = true;
       }
@@ -522,7 +686,7 @@ export async function joinShard({
     },
     worldIntent(value) {
       const host = verified().find((p) => p.id === leader);
-      if (!host || !value) return false;
+      if (!self || !host || !value) return false;
       // Flush movement before a tile interaction on the same ordered channel.
       send(host.route, 'presence', { avatar: self });
       return send(host.route, 'intent', { value });

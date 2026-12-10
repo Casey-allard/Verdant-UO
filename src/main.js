@@ -1,11 +1,21 @@
 import { icon, escapeHtml as esc, paths, chapters } from './view-helpers.js';
-import { showGuide, showAtlas, drawAtlas, showIdentity } from './dialogs.js';
+import { showGuide, showIdentity } from './dialogs.js';
+import { mountAtlas } from './atlas.js';
+import { paintMiniMap } from './cartography.js';
+import { nearestTown } from './commerce.js';
+import { meetingTown, realmLink } from './realm-links.js';
+import { SETTLEMENTS } from './map.js';
+import { createGuild } from './guild.js';
+import { mountGuildPanel } from './guild-panel.js';
+import { mountContractPanel } from './contract-panel.js';
+import { mountChronicle } from './chronicle-panel.js';
 import { toggleAmbience } from './ambience.js';
 import { activeSession } from './prism-identity.js';
 import { createFrontier } from './frontier.js';
 import { createTrade } from './trade.js';
 import { mountTradePanel } from './trade-panel.js';
 import { mountFrontierPanel } from './frontier-panel.js';
+import { mountCottageHall } from './cottage-panel.js';
 import { mountSavePanel } from './save-panel.js';
 import { mountCustomCreation } from './custom-creation.js';
 import { getPrismIdentity, joinShard } from './network.js';
@@ -31,7 +41,10 @@ let selectedPath = 'warrior',
   composing = false,
   tab = 'nearby',
   currentContext = null;
-let trade = null,
+let preferredAtlasId = null,
+  zoom = 1,
+  guild = null,
+  trade = null,
   frontier = null,
   session = null,
   netGeneration = 0,
@@ -92,7 +105,8 @@ function paintRoster() {
   $('#create-form').hidden = useRoster;
   $('#char-title').textContent = useRoster ? 'Your characters' : 'Create character';
   if (useRoster) {
-    if (!roster.some((c) => c.id === selectedSave)) selectedSave = game.lastCharacter() || roster[0].id;
+    if (!roster.some((c) => c.id === selectedSave))
+      selectedSave = game.lastCharacter() || roster[0].id;
     $('#roster').innerHTML =
       `<div class="saved-list">${roster.map((c) => `<button class="saved-row ${c.id === selectedSave ? 'chosen' : ''}" data-save="${esc(c.id)}" aria-pressed="${c.id === selectedSave}"><img src="./assets/illustrations/${paths[c.template] ? c.template : 'warrior'}.webp" alt=""><strong>${esc(c.name)}</strong><small>${esc(paths[c.template]?.name || c.template)}${c.dead ? ' · Spirit' : ''}</small></button>`).join('')}</div><div class="roster-actions"><small>${roster.length} of 5 slots</small><button data-open="saves">Backups</button><button data-open="retire">Retire</button>${roster.length < 5 ? '<button data-new>New character +</button>' : ''}</div><button id="resume" class="gold-button enter">Enter realm ${icon('arrow')}</button>`;
   } else
@@ -121,6 +135,7 @@ function avatar(c) {
   return {
     characterId: c.id,
     sailing: !!c.sailing,
+    transit: !!c.transit,
     gate: c.gate,
     color: c.appearance?.color,
     name: c.name,
@@ -135,7 +150,12 @@ function avatar(c) {
 function updateNetworkLabel() {
   if ($('#net-state')) $('#net-state').textContent = networkStatus.detail;
   if (dialog.open && dialogType === 'identity')
-    content.innerHTML = showIdentity(identity, networkStatus, playing);
+    content.innerHTML = showIdentity(
+      identity,
+      networkStatus,
+      playing,
+      playing ? nearestTown(game.getState().character) : null,
+    );
 }
 function stopNetwork() {
   netGeneration++;
@@ -145,6 +165,7 @@ function stopNetwork() {
   frontier = null;
   session?.close();
   session = null;
+  guild?.touch();
   peers = [];
   networkStatus = initialStatus();
   game.setWorldAuthority(true);
@@ -160,6 +181,7 @@ async function startNetwork() {
   try {
     const connection = await joinShard({
       character: avatar(game.getState().character),
+      onGuild: (packet, sender) => active() && guild?.receive(packet, sender),
       onTrade: (msg, sender) => active() && trade?.receive(msg, sender),
       onFrontier: (id, body) => active() && frontier?.receive(id, body),
       onPresence(value) {
@@ -168,6 +190,7 @@ async function startNetwork() {
           game.setTravelGates?.(value);
           trade?.updatePeers(value);
           frontier?.touch();
+          guild?.touch();
           paintGame(game.getState());
         }
       },
@@ -204,6 +227,7 @@ async function startNetwork() {
     if (!active()) connection.close();
     else {
       session = connection;
+      guild?.touch();
       trade?.updatePeers(session.getPeers());
       frontier.touch();
     }
@@ -223,6 +247,7 @@ function paintGame(s) {
   const ctx = s.context;
   if (ctx !== currentContext) {
     currentContext = ctx;
+    if (ctx?.type === 'cottage-door' && dialogType !== 'cottages') openDialog('cottages');
     if (ctx && ['bank', 'vendor', 'trainer', 'forge', 'loom', 'house'].includes(ctx.type))
       tab = 'service';
     else if (!ctx && tab === 'service') tab = 'nearby';
@@ -237,7 +262,8 @@ function paintGame(s) {
   });
   session?.update(avatar(s.character));
   session?.publishWorld();
-  attachUi(s, tab, peers);
+  attachUi(tab === 'travel' ? { ...s, passages: game.getPassages() } : s, tab, peers);
+  paintMiniMap($('#realm-mini'), s.character, peers);
   renderLog(s);
 }
 function bindGame() {
@@ -256,11 +282,16 @@ function frameStep(time) {
   if (!document.hidden) {
     if (!dialog.open && keys.size && time - lastMove >= 140) {
       let horizontal =
-        Number(keys.has('arrowright') || keys.has('d')) - Number(keys.has('arrowleft') || keys.has('a'));
+        Number(keys.has('arrowright') || keys.has('d')) -
+        Number(keys.has('arrowleft') || keys.has('a'));
       let vertical =
-        Number(keys.has('arrowdown') || keys.has('s')) - Number(keys.has('arrowup') || keys.has('w'));
+        Number(keys.has('arrowdown') || keys.has('s')) -
+        Number(keys.has('arrowup') || keys.has('w'));
       if (horizontal || vertical) {
-        game.act('move', { dx: Math.sign(vertical + horizontal), dy: Math.sign(vertical - horizontal) });
+        game.act('move', {
+          dx: Math.sign(vertical + horizontal),
+          dy: Math.sign(vertical - horizontal),
+        });
         lastMove = time;
       }
     }
@@ -276,7 +307,8 @@ function gateNav() {
     .forEach((a) =>
       a.classList.toggle(
         'active',
-        a.dataset.nav === (dialogType === 'guide' ? 'guide' : dialogType === 'atlas' ? 'atlas' : 'gate'),
+        a.dataset.nav ===
+          (dialogType === 'guide' ? 'guide' : dialogType === 'atlas' ? 'atlas' : 'gate'),
       ),
     );
 }
@@ -306,18 +338,75 @@ async function openDialog(type, chapter) {
       'retire',
       'trade',
       'paperdoll',
+      'contracts',
+      'guild',
+      'chronicle',
+      'cottages',
     ].includes(type)
   )
     return;
   disposeDialog?.();
   disposeDialog = null;
   dialogType = type;
+  if (type === 'cottages' && playing)
+    disposeDialog = mountCottageHall(
+      content,
+      game,
+      () => session,
+      () => openDialog('trade'),
+    );
   if (type === 'guide') content.innerHTML = showGuide(chapter);
   if (type === 'atlas') {
-    content.innerHTML = showAtlas(playing);
-    drawAtlas(playing ? game.getState().character : null);
+    disposeDialog = mountAtlas(content, {
+      game,
+      playing,
+      getPeers: () => peers,
+      initialId: chapter || preferredAtlasId,
+      startAt(id) {
+        if (game.listCharacters().length >= 5) {
+          toast('All five character slots are occupied.');
+          return;
+        }
+        composing = true;
+        paintRoster();
+        $('#starting-town').value = id;
+        closeDialog();
+        $('#character-name').focus();
+      },
+      go(site, mode, goal) {
+        const result =
+          mode === 'passage'
+            ? act('bookPassage', { id: site.id })
+            : site.landmark
+              ? act('interact', { id: site.id })
+              : act('walkTo', { x: site.x, y: site.y, title: site.name });
+        if (result?.ok) {
+          preferredAtlasId = goal || site.id;
+          closeDialog();
+          $('#world').focus({ preventScroll: true });
+        }
+        return result;
+      },
+    });
   }
-  if (type === 'identity') content.innerHTML = showIdentity(identity, networkStatus, playing);
+  if (type === 'guild' && guild) {
+    content.innerHTML =
+      '<div class="eyebrow">Guild register</div><h2>Guild hall</h2><div id="guild-panel"></div>';
+    disposeDialog = mountGuildPanel($('#guild-panel'), guild);
+  }
+  if (type === 'contracts' && playing) disposeDialog = mountContractPanel(content, game);
+  if (type === 'chronicle') {
+    content.innerHTML =
+      '<div class="eyebrow">Stitch network</div><h2>Realm chronicle</h2><div id="realm-record"></div>';
+    disposeDialog = mountChronicle($('#realm-record'), session);
+  }
+  if (type === 'identity')
+    content.innerHTML = showIdentity(
+      identity,
+      networkStatus,
+      playing,
+      playing ? nearestTown(game.getState().character) : null,
+    );
   if (type === 'retire') {
     const character = game.listCharacters().find((c) => c.id === selectedSave);
     if (!character || playing) return;
@@ -360,8 +449,7 @@ async function openDialog(type, chapter) {
   }
   if (type === 'saves') {
     if (!identity)
-      content.innerHTML =
-        '<div class="eyebrow">Character hall</div><h2>Character backups</h2><p>Create a character or link the Prism ID that owns your backup.</p><a href="./identity.html" class="outline-button">Manage Prism ID</a>';
+      content.innerHTML = `<div class="eyebrow">Character hall</div><h2>Character backups</h2><p>Create a character or link the Prism ID that owns your backup.</p><a href="${esc(realmLink('./identity.html'))}" class="outline-button">Manage Prism ID</a>`;
     else disposeDialog = mountSavePanel(content, game, identity);
   }
   if (type === 'trade') {
@@ -386,7 +474,7 @@ async function openDialog(type, chapter) {
     disposeDialog = mountFrontierPanel($('#frontier-panel'), session ? frontier : null);
   }
   if (type === 'party') {
-    content.innerHTML = `<div class="eyebrow">Stitch network</div><h2>Traveling party</h2><div id="party-panel"></div>`;
+    content.innerHTML = `<div class="eyebrow">Stitch network</div><h2>Traveling party</h2><div id="party-panel"></div><p><button class="outline-button" data-open="guild">Guild hall</button></p>`;
     const root = $('#party-panel');
     if (!session)
       root.innerHTML =
@@ -447,6 +535,7 @@ async function enter(resume) {
       const r = await game.createCharacterSafely({
         name: $('#character-name').value,
         template: selectedPath,
+        home: $('#starting-town').value,
         custom,
         appearance: { color: tunic },
       });
@@ -467,9 +556,19 @@ async function enter(resume) {
     gate.hidden = true;
     play.hidden = false;
     playing = true;
-    document.title = 'Greyhaven · Shards of Verdant';
+    document.title = 'The Open Marches · Shards of Verdant';
+    preferredAtlasId = meetingTown()?.id || null;
+    zoom = 1;
+    play.classList.remove('expanded-map');
     const canvas = $('#world');
     world = createWorldView(canvas, {
+      onAtmosphere({ period, weather, time, enabled }) {
+        const sky = $('#sky-state');
+        if (sky) {
+          sky.textContent = [time, period, enabled ? weather : ''].filter(Boolean).join(' · ');
+          sky.setAttribute('aria-pressed', String(enabled));
+        }
+      },
       onTile(x, y) {
         if (areaMode === 'house') {
           areaMode = null;
@@ -493,6 +592,7 @@ async function enter(resume) {
         toast(text);
       },
     });
+    guild = createGuild({ identity, character: game.getState().character, session: () => session });
     bindGame();
     paintGame(game.getState());
     gateNav();
@@ -523,6 +623,8 @@ function leave() {
   cancelAnimationFrame(frame);
   game.save();
   stopNetwork();
+  guild?.close();
+  guild = null;
   trade = null;
   playing = false;
   world?.destroy();
@@ -585,13 +687,26 @@ function handleAction(b) {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button,a');
   if (!b) return;
+  if (b.hasAttribute('data-copy-meeting')) {
+    const input = content.querySelector('.meeting-url');
+    if (input) {
+      input.hidden = false;
+      input.select();
+      navigator.clipboard
+        ?.writeText(input.value)
+        .then(() => toast('Meeting link copied.'))
+        .catch(() => toast('Select and copy the meeting link.'));
+    }
+    return;
+  }
   if (b.dataset.nav) {
     e.preventDefault();
     openDialog(b.dataset.nav);
     return;
   }
   if (b.dataset.open) {
-    openDialog(b.dataset.open);
+    e.preventDefault();
+    openDialog(b.dataset.open, b.dataset.destination);
     return;
   }
   if (b.dataset.guide) {
@@ -624,6 +739,21 @@ document.addEventListener('click', (e) => {
   }
   if (b.id === 'resume') {
     enter(true);
+    return;
+  }
+  if (b.dataset.view && playing) {
+    const kind = b.dataset.view;
+    if (kind === 'expand') {
+      const expanded = play.classList.toggle('expanded-map');
+      b.setAttribute('aria-pressed', String(expanded));
+    } else if (kind === 'weather') {
+      world?.setWeatherEnabled?.(!world.atmosphere?.()?.enabled);
+    } else if (kind === 'center') {
+      world?.centerPlayer();
+    } else {
+      zoom = Math.max(0.75, Math.min(1.6, zoom + (kind === 'in' ? 0.15 : -0.15)));
+      world?.setZoom(zoom);
+    }
     return;
   }
   if (b.dataset.tab && playing) {
@@ -666,7 +796,13 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (e.repeat) return;
-  const shortcut = { i: 'pack', k: 'skills', c: 'craft', j: 'journal', b: 'spells' }[key];
+  if (key === 'm') {
+    openDialog('atlas');
+    return;
+  }
+  const shortcut = { t: 'travel', i: 'pack', k: 'skills', c: 'craft', j: 'journal', b: 'spells' }[
+    key
+  ];
   if (shortcut) {
     changeTab(shortcut);
     return;
@@ -733,6 +869,17 @@ $('#create-form').onsubmit = (e) => {
   $('#form-error').textContent = '';
   enter(false);
 };
+$('#starting-town').innerHTML = SETTLEMENTS.map(
+  (t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`,
+).join('');
+const rendezvousTown = meetingTown();
+if (rendezvousTown) {
+  $('#starting-town').value = rendezvousTown.id;
+  preferredAtlasId = rendezvousTown.id;
+  $('#meeting-banner').hidden = false;
+  $('#meeting-banner').textContent =
+    'A traveler invited you to meet in ' + rendezvousTown.name + '.';
+}
 $('#chapter-cards').innerHTML = chapters
   .map(
     (ch) =>

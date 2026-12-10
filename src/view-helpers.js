@@ -28,7 +28,7 @@ export const chapters = [
   {
     id: 'travel',
     title: 'World & travel',
-    desc: 'Exploration and life in Greyhaven',
+    desc: 'Roads, ferries, and expeditions',
     image: 'exploration',
     icon: 'compass',
   },

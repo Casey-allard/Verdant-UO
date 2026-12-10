@@ -26,6 +26,8 @@ The three honesty levels (R2):
 | `ITEM-01` | `build` | An item or coin transfer requires a positive quantity fully covered by the available stack | `App.transfer_respects_balance` |
 | `LAW-01` | `build` | A frontier strike is ignored unless both characters have enrolled | `App.frontier_requires_mutual_consent` |
 | `LAW-02` | `build` | An enrolled pair in guarded territory triggers intervention and a wilderness pair can strike | `App.frontier_respects_guarded_ground` |
+| `ATLAS-01` | `build` | A continental tile belongs to the unique 64-tile sector whose interval contains it inside the 1024-tile axis | `App.sector_address_obeys_interval`, `App.sector_address_unique` |
+| `CONTRACT-01` | `build` | A regional contract pays only at its destination with the required contribution and an active unpaid receipt | `App.turn_in_requires_all_terms` |
 
 ## Cited authorities
 

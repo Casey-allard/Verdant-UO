@@ -140,20 +140,30 @@ const position = (p) => p && canWalk(p.x, p.y);
 const tile = (p) => ({ x: p.x, y: p.y });
 const runeId = (p) => 'rune-' + p.x + '-' + p.y;
 // Coordinate-bearing items can use the existing inventory, corpse, bank and player-trade rules.
-export const MARKED_RUNES = Object.create(null);
-for (let y = 1; y < WORLD_SIZE - 1; y++)
-  for (let x = 1; x < WORLD_SIZE - 1; x++) {
-    if (!canWalk(x, y)) continue;
-    const id = runeId({ x, y });
-    MARKED_RUNES[id] = {
-      id,
-      name: getRegion(x, y) + ' rune (' + x + ', ' + y + ')',
-      type: 'rune',
-      price: 35,
-      x,
-      y,
-    };
-  }
+// Resolve only rune IDs that are actually carried, traded or restored. The coordinate
+// spelling stays compatible with the original harbor saves. No tile catalogue is allocated.
+export function markedRune(id) {
+  if (typeof id !== 'string' || !/^rune-(0|[1-9]\d{0,3})-(0|[1-9]\d{0,3})$/.test(id)) return null;
+  const [, rawX, rawY] = id.split('-');
+  const x = Number(rawX), y = Number(rawY);
+  if (x <= 0 || y <= 0 || x >= WORLD_SIZE - 1 || y >= WORLD_SIZE - 1 || !canWalk(x, y)) return null;
+  return {id, name: getRegion(x, y) + ' rune (' + x + ', ' + y + ')', type: 'rune', price: 35, x, y};
+}
+
+export function withMarkedRunes(entries) {
+  const base = Object.assign(Object.create(null), entries);
+  return new Proxy(base, {
+    get(target, id) { return Object.hasOwn(target,id) ? target[id] : markedRune(id) || undefined; },
+    getOwnPropertyDescriptor(target, id) {
+      const field = Reflect.getOwnPropertyDescriptor(target, id);
+      if (field) return field;
+      const rune = markedRune(id);
+      if (rune) return {configurable:true, enumerable:false, writable:false, value:rune};
+    },
+    has(target,id) { return Object.hasOwn(target,id) || Boolean(markedRune(id)); }
+  });
+}
+export const MARKED_RUNES = withMarkedRunes({});
 const harbor = { id: 'recallRune', name: 'Harbor recall rune', ...spawn };
 export function carriedRunes(c) {
   if (!c) return [];

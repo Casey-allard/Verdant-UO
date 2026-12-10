@@ -17,9 +17,12 @@ from threading import Thread
 from urllib.parse import urlsplit
 from playwright.async_api import async_playwright
 from frontier_browser import check_frontier
+from guild_browser import check_guild_journey
 from magery_browser import cross_moongate
 from encounter_browser import fight_sentinel
 from party_ui_browser import check_party_ui
+from party_group_browser import check_three_party
+from steward_browser import check_steward
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -88,6 +91,12 @@ async def main():
                 await tab.goto(origin + '/identity.html')
                 return tab
 
+            if not os.environ.get('STITCH_SKIP_STEWARD'):
+                await check_steward(pw, client, origin, ice, ws, http)
+            if os.environ.get('STITCH_ONLY_STEWARD'):
+                assert not errors, errors
+                await browser.close()
+                return
             a, b = await client(), await client()
             async def join(page, name):
                 await page.evaluate('v => window.testIce = v', ice)
@@ -147,6 +156,9 @@ async def main():
             await b.wait_for_function("shard.party.state().marker?.x===8")
             await a.evaluate("shard.party.offerAid(()=>({ok:true}))")
             await b.wait_for_function("window.bandagedBy === " + json.dumps(first))
+            challenger = await client()
+            third = await join(challenger, 'Pell')
+            await check_three_party(a, b, challenger, first, second, third)
             await fight_sentinel(a, b)
             await cross_moongate(a, b)
             await a.evaluate('shard.close()')
@@ -175,6 +187,7 @@ async def main():
             await b.wait_for_function("document.querySelector('#held').textContent === " + json.dumps(second))
             hud_a, hud_b = await client(), await client()
             await check_party_ui(hud_a, hud_b, ice, server)
+            await check_guild_journey(hud_a, hud_b)
             isolated = await browser.new_context()
             await isolated.route('https://ntfy.sh/**', lambda route: route.abort())
             await isolated.route_web_socket('wss://ntfy.sh/**', lambda ws: ws.close(code=1013, reason='Fixture outage'))

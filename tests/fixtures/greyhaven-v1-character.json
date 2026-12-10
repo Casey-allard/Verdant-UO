@@ -1,0 +1,129 @@
+{
+  "v": 1,
+  "c": {
+    "id": "greyhaven-v1-ranger",
+    "name": "Greyhaven Archivist",
+    "template": "ranger",
+    "appearance": {},
+    "stats": {
+      "str": 25,
+      "dex": 30,
+      "int": 10
+    },
+    "x": 31,
+    "y": 31,
+    "hp": 25,
+    "maxHp": 25,
+    "stamina": 30,
+    "maxStamina": 30,
+    "mana": 10,
+    "maxMana": 10,
+    "dead": false,
+    "gold": 35,
+    "inventory": {
+      "hatchet": 1,
+      "pole": 1,
+      "bandage": 3,
+      "bread": 2,
+      "bow": 1,
+      "arrow": 35,
+      "leather": 1,
+      "log": 12
+    },
+    "equipment": {
+      "weapon": "bow",
+      "armor": "leather",
+      "offhand": null
+    },
+    "skills": {
+      "Anatomy": 0,
+      "Animal Taming": 0,
+      "Archery": 50,
+      "Blacksmithy": 0,
+      "Bowcraft": 0,
+      "Camping": 0,
+      "Carpentry": 0,
+      "Evaluating Intelligence": 0,
+      "Fencing": 0,
+      "Fishing": 0,
+      "Healing": 0,
+      "Lumberjacking": 25,
+      "Mace Fighting": 0,
+      "Magery": 0,
+      "Meditation": 0,
+      "Mining": 0,
+      "Parrying": 0,
+      "Swordsmanship": 0,
+      "Tactics": 0,
+      "Tailoring": 0,
+      "Tracking": 25,
+      "Veterinary": 0,
+      "Wrestling": 0
+    },
+    "bank": {
+      "gold": 87,
+      "items": {}
+    },
+    "pet": null,
+    "house": null,
+    "goals": {},
+    "kills": 0,
+    "createdAt": 1796875200000,
+    "custom": false,
+    "skillLocks": {},
+    "frontier": {
+      "murders": 0,
+      "until": 0,
+      "detained": 0
+    }
+  },
+  "corpses": [],
+  "log": [
+    {
+      "id": 1,
+      "time": 1796875200000,
+      "text": "You arrive at Greyhaven Harbor. The sound of hammers carries over the water.",
+      "kind": "world"
+    },
+    {
+      "id": 2,
+      "time": 1796875200000,
+      "text": "Click a person or resource to approach. Open your backpack for supplies.",
+      "kind": "hint"
+    }
+  ],
+  "entities": [
+    {
+      "id": "grey-wolf",
+      "alive": true,
+      "hp": 20,
+      "x": 17,
+      "y": 19,
+      "respawnAt": 0
+    },
+    {
+      "id": "crypt-warden",
+      "alive": true,
+      "hp": 32,
+      "x": 48,
+      "y": 49,
+      "respawnAt": 0
+    },
+    {
+      "id": "cellar-rat",
+      "alive": true,
+      "hp": 9,
+      "x": 20,
+      "y": 35,
+      "respawnAt": 0
+    },
+    {
+      "id": "stray-sheep",
+      "alive": true,
+      "x": 20,
+      "y": 24,
+      "respawnAt": 0
+    }
+  ],
+  "nodes": []
+}

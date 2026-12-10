@@ -188,6 +188,96 @@ definition{
 }
 
 definition{
+  name: sectorStart,
+  parameters: [sector : Nat],
+  result: Nat,
+  body: (prim multiply 64 sector : Nat)
+}
+
+definition{
+  name: sectorContains,
+  parameters: [tile : Nat, sector : Nat],
+  result: Bool,
+  body: ((sector <? 16) && (((sectorStart sector) <=? tile) && (tile <? ((sectorStart sector) + 64))))
+}
+
+definition{
+  name: wrongSector,
+  parameters: [tile : Nat, sector : Nat],
+  result: Bool,
+  body: ((((1024 <=? tile) || ((16 <=? sector) || ((tile <? (sectorStart sector)) || (((sectorStart sector) + 64) <=? tile)))) && (sectorContains tile sector)) ||
+         (((tile <? 1024) && (((sectorStart sector) <=? tile) && (tile <? ((sectorStart sector) + 64)))) && (not (sectorContains tile sector))))
+}
+
+theorem{
+  name: sector_address_obeys_interval,
+  parameters: [tile : Nat, sector : Nat],
+  statement: ((wrongSector tile sector) = false),
+  proof: linear_arithmetic{definitions: [sectorContains, sectorStart, wrongSector]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: overlappingSectors,
+  parameters: [tile : Nat, leftSector : Nat, rightSector : Nat],
+  result: Bool,
+  body: ((sectorContains tile leftSector) && ((sectorContains tile rightSector) && (not (leftSector =? rightSector))))
+}
+
+theorem{
+  name: sector_address_unique,
+  parameters: [tile : Nat, leftSector : Nat, rightSector : Nat],
+  statement: ((overlappingSectors tile leftSector rightSector) = false),
+  proof: linear_arithmetic{definitions: [overlappingSectors, sectorContains, sectorStart]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: sectorAnswer,
+  parameters: [request : Bytes],
+  result: Bytes,
+  body: (let tile : Nat := (decimal request 1 4 0); (let sector : Nat := (decimal request 5 2 0);
+    (if ((9999 <? tile) || (99 <? sector)) then (invalid)
+      else (if (sectorContains tile sector) then 0x31 else 0x30)))),
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: turnInAllowed,
+  parameters: [destination : Nat, contribution : Nat, unpaid : Nat],
+  result: Bool,
+  body: ((0 <? destination) && ((0 <? contribution) && (0 <? unpaid)))
+}
+
+definition{
+  name: wrongTurnIn,
+  parameters: [destination : Nat, contribution : Nat, unpaid : Nat],
+  result: Bool,
+  body: (((turnInAllowed destination contribution unpaid) &&
+          ((destination <=? 0) || ((contribution <=? 0) || (unpaid <=? 0)))) ||
+         (((0 <? destination) && ((0 <? contribution) && (0 <? unpaid))) &&
+          (not (turnInAllowed destination contribution unpaid))))
+}
+
+theorem{
+  name: turn_in_requires_all_terms,
+  parameters: [destination : Nat, contribution : Nat, unpaid : Nat],
+  statement: ((wrongTurnIn destination contribution unpaid) = false),
+  proof: linear_arithmetic{definitions: [turnInAllowed, wrongTurnIn]},
+  axioms: [Quot.sound, propext]
+}
+
+definition{
+  name: turnInAnswer,
+  parameters: [request : Bytes],
+  result: Bytes,
+  body: (let d : Nat := (digit request 1); (let c : Nat := (digit request 2); (let u : Nat := (digit request 3);
+    (if (((1 <? d) || (1 <? c)) || (1 <? u)) then (invalid)
+      else (if (turnInAllowed d c u) then 0x31 else 0x30))))),
+  axioms: [Quot.sound, propext]
+}
+
+definition{
   name: applyAtom,
   parameters: [atom : Catalog.SkillAtom::SkillAtomElement, request : Bytes],
   result: Bytes,
@@ -211,7 +301,9 @@ definition{
           (if ((code =? 65) && (len =? 4)) then (applyAtom (ctor Catalog.SkillAtom::SkillAtomElement.action) request)
            else (if ((code =? 83) && (len =? 9)) then (applyAtom (ctor Catalog.SkillAtom::SkillAtomElement.simulation) request)
            else (if ((code =? 84) && (len =? 33)) then (transferAnswer request)
-           else (if ((code =? 70) && (len =? 4)) then (frontierAnswer request) else (invalid)))))))),
+           else (if ((code =? 70) && (len =? 4)) then (frontierAnswer request)
+           else (if ((code =? 68) && (len =? 7)) then (sectorAnswer request)
+           else (if ((code =? 67) && (len =? 4)) then (turnInAnswer request) else (invalid)))))))))),
   axioms: [Quot.sound, propext]
 }
 
@@ -227,7 +319,35 @@ definition{
   name: application,
   parameters: [],
   result: Foundation.View.Text.V1.Model::TextApplication,
-  body: (record Foundation.View.Text.V1.Model::TextApplication {profile := "prismpm/text-application/1", name := "shards-rules", cargoName := "prism-shards-rules", cargoVersion := "0.1.0", cargoDescription := "Resolve Greyhaven targeted action eligibility and capped skill growth.", cargoRepository := "", cargoHomepage := "", libraryRoots := (cons "PrismShardsRules.App.dispatch" (nil String)), acceptanceVectors :=
+  body: (record Foundation.View.Text.V1.Model::TextApplication {profile := "prismpm/text-application/1", name := "shards-rules", cargoName := "prism-shards-rules", cargoVersion := "0.1.0", cargoDescription := "Resolve shard actions, progression, transfers, frontier law, continental sectors and commissions.", cargoRepository := "", cargoHomepage := "", libraryRoots := (cons "PrismShardsRules.App.dispatch" (nil String)), acceptanceVectors :=
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x43303030, response := 0x30})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x43303031, response := 0x30})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x43303130, response := 0x30})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x43303131, response := 0x30})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x43313030, response := 0x30})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x43313031, response := 0x30})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x43313130, response := 0x30})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x43313131, response := 0x31})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x43313178, response := 0x696e76616c69642072657175657374})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x433131, response := 0x696e76616c69642072657175657374})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x44303030303030, response := 0x31})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x44303030303031, response := 0x30})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x44303036333030, response := 0x31})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x44303036333031, response := 0x30})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x44303036343030, response := 0x30})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x44303036343031, response := 0x31})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x44303531313037, response := 0x31})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x44303531323037, response := 0x30})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x44303531323038, response := 0x31})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x44303935393134, response := 0x31})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x44303936303135, response := 0x31})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x44313032333135, response := 0x31})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x44313032343135, response := 0x30})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x44313032343136, response := 0x30})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x44393939393939, response := 0x30})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x44303078303031, response := 0x696e76616c69642072657175657374})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x44303030303078, response := 0x696e76616c69642072657175657374})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x443030303030, response := 0x696e76616c69642072657175657374})
     (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x46303030, response := 0x30})
     (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x46303031, response := 0x30})
     (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x46303130, response := 0x30})
@@ -267,7 +387,7 @@ definition{
     (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x533030307830313030, response := 0x696e76616c69642072657175657374})
     (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x5330393939363939, response := 0x696e76616c69642072657175657374})
     (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x52313131, response := 0x696e76616c69642072657175657374})
-    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x53, response := 0x696e76616c69642072657175657374}) (nil Foundation.View.Text.V1.Model::AcceptanceVector))))))))))))))))))))))))))))))))))))))))), entryRoot := "PrismShardsRules.App.dispatch", coreContract := "hologram:guest/core-wasm@1", requestMaximum := (64 : UInt32), responseMaximum := (128 : UInt32), guestAllocationMaximum := (256 : UInt32), capabilitiesEmpty := true, fatArchive := true, primaryLayer := (0 : UInt8), viewLayer := (1 : UInt8), view := (record Foundation.View.Text.V1.Model::TextView {title := "shards-rules", heading := "shards-rules", inputLabel := "A111 or S09996999", submitLabel := "Send", outputLabel := "Response", inputError := "Invalid request", responseError := "Invalid response"})})
+    (cons (record Foundation.View.Text.V1.Model::AcceptanceVector {request := 0x53, response := 0x696e76616c69642072657175657374}) (nil Foundation.View.Text.V1.Model::AcceptanceVector))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))), entryRoot := "PrismShardsRules.App.dispatch", coreContract := "hologram:guest/core-wasm@1", requestMaximum := (64 : UInt32), responseMaximum := (128 : UInt32), guestAllocationMaximum := (256 : UInt32), capabilitiesEmpty := true, fatArchive := true, primaryLayer := (0 : UInt8), viewLayer := (1 : UInt8), view := (record Foundation.View.Text.V1.Model::TextView {title := "shards-rules", heading := "shards-rules", inputLabel := "A111 or S09996999", submitLabel := "Send", outputLabel := "Response", inputError := "Invalid request", responseError := "Invalid response"})})
 }
 \end{semanticmodule}
 \end{lexlean}

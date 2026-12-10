@@ -1,4 +1,5 @@
-import { MARKED_RUNES } from './magery.js';
+import { ADVENTURE_GEAR } from './adventures.js';
+import { withMarkedRunes } from './magery.js';
 export { SPELLS } from './magery.js';
 // Rules and original item descriptions for the Greyhaven shard.
 export const TEMPLATES = [
@@ -47,6 +48,7 @@ export const TEMPLATES = [
   },
 ];
 const goods = {
+  ...ADVENTURE_GEAR,
   sword: ['Iron longsword', 'weapon', 23, { skill: 'Swordsmanship', damage: 8 }],
   staff: ['Wayfarer’s staff', 'weapon', 13, { skill: 'Mace Fighting', damage: 5 }],
   bow: ['Hunting bow', 'weapon', 23, { skill: 'Archery', damage: 8, range: 6 }],
@@ -56,6 +58,7 @@ const goods = {
   leather: ['Leather jerkin', 'armor', 18, { defense: 2 }],
   robe: ['Linen robe', 'armor', 9, { defense: 1 }],
   mail: ['Ringmail tunic', 'armor', 42, { defense: 5 }],
+  spade: ['Surveyor’s spade', 'tool', 6],
   hatchet: ['Hatchet', 'tool', 9],
   pickaxe: ['Pickaxe', 'tool', 12],
   pole: ['Fishing pole', 'tool', 8],
@@ -84,14 +87,13 @@ const goods = {
   recallRune: ['Harbor recall rune', 'relic', 35],
   houseDeed: ['Small cottage deed', 'deed', 220],
 };
-export const ITEMS = Object.assign(
+export const ITEMS = withMarkedRunes(
   Object.fromEntries(
     Object.entries(goods).map(([id, [name, type, price, extra]]) => [
       id,
       { id, name, type, price, ...extra },
     ]),
   ),
-  MARKED_RUNES,
 );
 export const RECIPES = [
   {
@@ -183,6 +185,7 @@ export const SKILLS = [
   'Blacksmithy',
   'Bowcraft',
   'Camping',
+  'Cartography',
   'Carpentry',
   'Evaluating Intelligence',
   'Fencing',
@@ -227,6 +230,7 @@ export const STOCK = [
   'blankRune',
   'recallRune',
   'houseDeed',
+  'spade',
 ];
 export const GUIDES = [
   {

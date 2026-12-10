@@ -39,9 +39,9 @@ function row(id, p, steward) {
 const samePerson = (p, t) => p?.id === t.peer && p.characterId === t.peerChar;
 const nearby = (c, p) =>
   c &&
-  !c.dead &&
+  !c.dead && !c.transit &&
   p &&
-  !p.dead &&
+  !p.dead && !p.transit &&
   Number.isInteger(p.x) &&
   Number.isInteger(p.y) &&
   Math.max(Math.abs(c.x - p.x), Math.abs(c.y - p.y)) <= 2;

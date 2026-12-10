@@ -1,6 +1,11 @@
 import { icon, escapeHtml as esc, paths } from './view-helpers.js';
 import { ITEMS, RECIPES, STOCK, SPELLS, GUIDES } from './catalog.js';
 
+import { explorationInfo } from './exploration.js';
+import { mapEntities } from './map.js';
+import { FIELD_BOSSES } from './field-bosses.js';
+import { EXPEDITIONS } from './adventures.js';
+const vendors = mapEntities.filter((e) => e.kind === 'vendor' && !e.wild);
 const tabs = {
   nearby: 'Nearby',
   pack: 'Backpack',
@@ -8,6 +13,7 @@ const tabs = {
   craft: 'Craft',
   spells: 'Spellbook',
   journal: 'Journal',
+  travel: 'Travel',
 };
 const label = (id) => ITEMS[id]?.name || id;
 const goods = (items) =>
@@ -24,8 +30,8 @@ const stat = (title, current, max, cls) =>
 export function playShell() {
   return `<div class="section-line"><span><i class="diamond"></i> World session</span><button id="leave" class="gate-link">${icon('door', 'tiny')} Character hall</button></div>
  <div class="play-grid"><section class="play-frame map-frame"><div class="map-head"><div>${icon('compass')} <h2 id="region"></h2></div><button class="gate-link" data-open="atlas">Atlas ${icon('map', 'tiny')}</button></div>
- <div class="viewport"><canvas id="world" tabindex="0" aria-label="Greyhaven isometric world. Use the arrow keys to move. Explore nearby landmarks in the adjacent panel."></canvas><div id="map-transcript" aria-hidden="true"></div><div class="map-location"><i class="status-dot"></i><span id="coords"></span></div></div>
- <div class="toolbar"><button class="tool" data-act="war" id="war-mode">${icon('swords')}<span>Peace mode</span></button><button class="tool" data-tab="pack">${icon('bag')}<span>Backpack</span></button><button class="tool" data-tab="spells">${icon('spark')}<span>Spellbook</span></button><button class="tool" data-open="party">${icon('person')}<span>Party</span></button><button class="tool" data-open="trade">${icon('bag')}<span>Trade</span></button><button class="tool" data-open="frontier">${icon('swords')}<span>Frontier</span></button><button class="tool" data-open="guide">${icon('book')}<span>Guide</span></button></div></section>
+ <div class="viewport"><canvas id="world" tabindex="0" aria-label="Open Marches isometric world. Use the arrow keys to move. Explore nearby landmarks in the adjacent panel."></canvas><button class="mini-compass" data-open="atlas" aria-label="Open world atlas"><canvas id="realm-mini"></canvas><small>World atlas ↗</small></button><div class="camera-controls"><button data-view="out" aria-label="Zoom world out">−</button><button data-view="in" aria-label="Zoom world in">+</button><button data-view="center" aria-label="Center on character">◎</button><button data-view="expand" aria-label="Expand world view" aria-pressed="false">⛶</button></div><div id="map-transcript" aria-hidden="true"></div><div class="map-location"><i class="status-dot"></i><span id="coords"></span><button id="sky-state" data-view="weather" aria-label="Toggle regional weather" title="Toggle regional weather effects"></button></div></div>
+ <div id="journey-status"></div><div class="toolbar"><button class="tool" data-act="war" id="war-mode">${icon('swords')}<span>Peace mode</span></button><button class="tool" data-tab="pack">${icon('bag')}<span>Backpack</span></button><button class="tool" data-tab="spells">${icon('spark')}<span>Spellbook</span></button><button class="tool" data-open="party">${icon('person')}<span>Party</span></button><button class="tool" data-open="trade">${icon('bag')}<span>Trade</span></button><button class="tool" data-open="frontier">${icon('swords')}<span>Frontier</span></button><button class="tool" data-open="contracts">${icon('book')}<span>Contracts</span></button><button class="tool" data-open="guild">${icon('person')}<span>Guild</span></button></div></section>
  <aside class="play-frame character-sheet"><div class="profile-head"><button class="doll-trigger" data-open="paperdoll" title="Open character paperdoll" aria-label="Open character paperdoll"><img id="player-portrait" alt=""></button><div><div class="eyebrow">Character sheet</div><h2 id="player-name"></h2><small id="player-template"></small></div></div><div class="stat-bars" id="stat-bars"></div><div class="sheet-tabs" aria-label="Character and world panels" role="tablist">${Object.entries(
    tabs,
  )
@@ -56,7 +62,8 @@ export function paintSheet(s, tab, peers) {
         'interact',
         `data-id="${esc(selected.id)}"`,
       );
-      if (selected.kind === 'enemy') acts += button('Attack', 'attack', `data-id="${esc(selected.id)}"`);
+      if (['enemy', 'fieldBoss'].includes(selected.kind))
+        acts += button('Attack', 'attack', `data-id="${esc(selected.id)}"`);
       if (['wolf', 'rat'].includes(selected.species) || selected.kind === 'sheep')
         acts += button('Tame', 'tame', `data-id="${esc(selected.id)}"`);
       targetHtml = `<div class="target-box"><small>Selected</small><strong>${esc(selected.name)}${selected.maxHp ? ' · ' + selected.hp + '/' + selected.maxHp : ''}</strong><div class="button-row">${acts}</div></div>`;
@@ -78,8 +85,12 @@ export function paintSheet(s, tab, peers) {
             e.name,
             `${e.kind} · ${distance(c, e)} paces`,
             button(
-              e.kind === 'sentinel' ? 'Strike seal' : e.kind === 'enemy' ? 'Target' : 'Approach',
-              e.kind === 'enemy' ? 'select' : 'interact',
+              e.kind === 'sentinel'
+                ? 'Strike seal'
+                : ['enemy', 'fieldBoss'].includes(e.kind)
+                  ? 'Target'
+                  : 'Approach',
+              ['enemy', 'fieldBoss'].includes(e.kind) ? 'select' : 'interact',
               `data-id="${esc(e.id)}"`,
             ),
           ),
@@ -129,7 +140,7 @@ export function paintSheet(s, tab, peers) {
     }
     return (
       section('Backpack · ' + c.gold + ' gold') +
-      '<button class="gate-link" data-open="paperdoll">Open equipment paperdoll →</button>' +
+      '<button class="gate-link" data-open="paperdoll">Open equipment paperdoll →</button> <button class="gate-link" data-open="cottages">Cottage doors →</button>' +
       list +
       pet
     );
@@ -190,7 +201,9 @@ export function paintSheet(s, tab, peers) {
     let contents =
       section('Spellbook') +
       note(
-        selected ? 'Target: ' + selected.name : 'Select a creature in Nearby for an offensive spell.',
+        selected
+          ? 'Target: ' + selected.name
+          : 'Select a creature in Nearby for an offensive spell.',
       );
     if (activeEffects.length) contents += note('Status · ' + activeEffects.join(', '));
     if (runes.length) contents += section('Travel runes') + runeOptions;
@@ -212,9 +225,90 @@ export function paintSheet(s, tab, peers) {
     }
     return contents;
   }
+  if (tab === 'travel') {
+    const log = explorationInfo(c),
+      vendor = vendors.reduce((a, b) => (distance(c, b) < distance(c, a) ? b : a));
+    const routes = s.passages?.options || [];
+    const links =
+      '<div class="travel-links"><button data-open="atlas">World atlas ↗</button><button data-open="contracts">Contracts</button><button data-open="guild">Guild hall</button><button data-open="cottages">Cottage doors</button></div>';
+    const stations = routes.length
+      ? routes
+          .map((p) =>
+            row(
+              p.name,
+              p.fare + ' gold · ' + Math.ceil(p.durationMs / 1000) + ' seconds',
+              button(
+                p.mode === 'ferry' ? 'Book ferry' : 'Book coach',
+                'bookPassage',
+                `data-id="${esc(p.id)}"`,
+              ),
+            ),
+          )
+          .join('')
+      : row(
+          vendor.name,
+          'Book passage at a provisioner',
+          button('Approach', 'interact', `data-id="${esc(vendor.id)}"`),
+        );
+    const survey = log.chart
+      ? note(log.chart.clue) +
+        row(
+          log.chart.surveyed ? 'Close survey recorded' : 'Find the search area',
+          'Read your bearings in the travel journal',
+          button('Survey', 'survey') + button('Dig', 'digTreasure'),
+        )
+      : row(
+          'Local treasure chart',
+          '9 gold at a provisioner, including a spade',
+          button('Buy chart', 'obtainChart'),
+        );
+    return (
+      links +
+      section('Coach & ferry') +
+      stations +
+      section('Survey case') +
+      note(
+        log.visited.length +
+          ' of ' +
+          log.landmarks.length +
+          ' landmarks visited · ' +
+          log.recovered.length +
+          ' caches recovered',
+      ) +
+      survey +
+      section('Expeditions') +
+      EXPEDITIONS.map((d) => {
+        const progress = s.expeditions?.find((e) => e.id === d.id);
+        return row(
+          d.title,
+          (progress?.due ? 'Return for payment. ' : progress?.accepted ? progress.hint + ' ' : '') +
+            d.patron +
+            ' · ' +
+            d.town,
+          `<button class="action-btn" data-open="atlas" data-destination="${esc(d.id)}">Map</button>` +
+            button('Patron', 'interact', `data-id="${esc(d.giver.id)}"`),
+        );
+      }).join('') +
+      section('Field hunts') +
+      FIELD_BOSSES.map((b) => {
+        const hunt = s.hunts?.find((h) => h.id === b.id);
+        const status = hunt?.respawnAt
+          ? ' · Lair quiet'
+          : hunt?.maxHp
+            ? ' · ' + hunt.hp + '/' + hunt.maxHp + ' health'
+            : '';
+        return row(
+          b.name,
+          b.region + status,
+          `<button class="action-btn" data-open="atlas" data-destination="${esc(b.id)}">Track</button>`,
+        );
+      }).join('')
+    );
+  }
   if (tab === 'journal')
     return (
       section('Traveler’s journal') +
+      '<div class="travel-links"><button data-open="contracts">Town contracts</button><button data-tab="travel">Survey case & expeditions</button></div>' +
       GUIDES.map((g) => row((c.goals[g.id] ? '✓ ' : '◇ ') + g.name, g.text)).join('')
     );
   if (tab === 'service' && s.context) {
@@ -225,17 +319,24 @@ export function paintSheet(s, tab, peers) {
       return (
         close +
         section(context.title) +
+        '<div class="travel-links"><button data-open="contracts">Contract board</button><button data-tab="travel">Coach & ferry</button></div>' +
         amount +
         section('Buy · ' + c.gold + ' gold') +
-        STOCK.map((id) =>
-          row(label(id), ITEMS[id].price + ' gold', button('Buy', 'buy', `data-item="${id}"`)),
-        ).join('') +
+        (s.market?.stock || STOCK)
+          .map((id) =>
+            row(
+              label(id),
+              (s.market?.buy[id] ?? ITEMS[id].price) + ' gold',
+              button('Buy', 'buy', `data-item="${id}"`),
+            ),
+          )
+          .join('') +
         section('Sell from backpack') +
         Object.entries(c.inventory)
           .map(([id, n]) =>
             row(
               label(id) + ' × ' + n,
-              Math.max(1, Math.floor(ITEMS[id].price * 0.5)) + ' gold',
+              (s.market?.sell[id] ?? Math.max(1, Math.floor(ITEMS[id].price * 0.5))) + ' gold',
               button('Sell', 'sell', `data-item="${id}"`),
             ),
           )
@@ -308,6 +409,14 @@ export function attachUi(state, tab, peers) {
     const el = document.getElementById(id);
     if (el.textContent !== String(value)) el.textContent = value;
   };
+  const j = state.journey,
+    paid = j?.mode === 'coach' || j?.mode === 'ferry';
+  patch(
+    'journey-status',
+    j
+      ? `<span>${icon('compass', 'tiny')} ${esc(j.title)} <small>· ${paid ? Math.ceil(j.remainingMs / 1000) + 's to arrival' : j.remainingTiles + ' tiles remaining'}</small></span>${button(paid ? 'Cancel & refund' : 'Stop', paid ? 'cancelPassage' : 'stopJourney')}`
+      : '',
+  );
   text('region', state.region);
   text('coords', c.x + ' / ' + c.y);
   text('player-name', c.name);

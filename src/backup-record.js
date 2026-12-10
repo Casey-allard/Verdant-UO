@@ -1,10 +1,15 @@
+import {validHuntLedger} from './hunts.js';
+import { validAdventureJournal } from './expeditions.js';
+import { validExploration } from './exploration.js';
+import { validContracts,validPassage } from './commerce.js';
 import { MARKED_RUNES, readGate } from './magery.js';
 import { isExchangeBook } from './trade-record.js';
 import { ITEMS, SKILLS, TEMPLATES } from './catalog.js';
 import { WORLD_SIZE, canWalk, mapEntities } from './map.js';
 import { canSail } from './sailing.js';
 
-const itemIds = new Set(Object.keys(ITEMS));
+const entityById=new Map(mapEntities.map(e=>[e.id,e]));
+const knownItem = (id) => Object.hasOwn(ITEMS,id);
 const templateIds = TEMPLATES.map((t) => t.id);
 const int = (n, max = Number.MAX_SAFE_INTEGER, min = 0) =>
   Number.isSafeInteger(n) && n >= min && n <= max;
@@ -18,7 +23,7 @@ const fields = (value, allowed) =>
 const pairs = (value, fn) => dict(value) && Object.entries(value).every(([key, val]) => fn(key, val));
 const list = (value, fn) => Array.isArray(value) && value.every(fn);
 const place = (o) => int(o.x, WORLD_SIZE - 1) && int(o.y, WORLD_SIZE - 1);
-const bag = (value) => pairs(value, (key, amount) => itemIds.has(key) && int(amount));
+const bag = (value) => pairs(value, (key, amount) => knownItem(key) && int(amount));
 const vault = (value) => fields(value, ['gold', 'items']) && int(value.gold) && bag(value.items);
 const optional = (value, fn) => value === undefined || fn(value);
 
@@ -134,7 +139,8 @@ function checkCharacter(c) {
       'exchanges',
       'effects',
       'gate',
-      'selectedRune',
+      'selectedRune','huntLedger',
+      'contracts', 'transit','exploration','expeditionLedger','expeditionQuests',
     ]),
     'character fields',
   );
@@ -183,7 +189,7 @@ function checkCharacter(c) {
       ['weapon', 'armor', 'offhand'].every(
         (k) =>
           c.equipment[k] === null ||
-          (itemIds.has(c.equipment[k]) &&
+          (knownItem(c.equipment[k]) &&
             ITEMS[c.equipment[k]].type === k &&
             c.inventory[c.equipment[k]] > 0),
       ),
@@ -225,6 +231,9 @@ function checkCharacter(c) {
       optional(c.selectedRune, (r) => r === 'recallRune' || Object.hasOwn(MARKED_RUNES, r)),
     'magery',
   );
+  check(validHuntLedger(c.huntLedger),'field hunt receipts');
+  check(validAdventureJournal(c),'expedition journal');
+  check(optional(c.exploration,validExploration)&&optional(c.contracts,validContracts)&&optional(c.transit,validPassage),'travel and commissions');
   check(optional(c.exchanges, isExchangeBook), 'player trades');
   check(
     optional(
@@ -257,6 +266,11 @@ export function validateCharacterRecord(record) {
     fields(record, ['v', 'c', 'corpses', 'entities', 'log', 'nodes']) && record.v === 1,
     'record version',
   );
+  // The original v1 shard predated Cartography. Preserve every existing skill and
+  // require all of the original roster while admitting its new starting value.
+  if (dict(record.c) && dict(record.c.skills) && !Object.hasOwn(record.c.skills, 'Cartography')) {
+    record = { ...record, c: { ...record.c, skills: { ...record.c.skills, Cartography: 0 } } };
+  }
   checkCharacter(record.c);
   check(
     list(
@@ -279,7 +293,7 @@ export function validateCharacterRecord(record) {
       record.entities,
       (e) =>
         fields(e, ['id', 'alive', 'hp', 'x', 'y', 'respawnAt', 'effects']) &&
-        mapEntities.some((m) => m.id === e.id && ['enemy', 'sheep'].includes(m.kind)) &&
+        ['enemy', 'sheep'].includes(entityById.get(e.id)?.kind) &&
         place(e) &&
         bool(e.alive) &&
         optional(e.hp, (n) => int(n, 10000)) &&
@@ -305,7 +319,7 @@ export function validateCharacterRecord(record) {
       record.nodes,
       (n) =>
         fields(n, ['id', 'owner', 'requestId', 'readyAt']) &&
-        mapEntities.some((m) => m.id === n.id) &&
+        entityById.has(n.id) &&
         text(n.owner, 512) &&
         id(n.requestId) &&
         int(n.readyAt),

@@ -6,6 +6,14 @@ The reference for Greyhaven Harbor is *Ultima Online: The Second Age* as describ
 
 A blacksmith should be able to spend the evening earning money without killing anything. Leaving the bank, they pack a pickaxe, cross the town boundary to a vein, and return with ore. At a public smithy they smelt it, work ingots into equipment and sell the finished piece. A fighter needs the same equipment after a death. A mage needs money for reagents. Bringing a companion along, carrying a lighter pack or leaving spare supplies in the bank should each change the outcome of an expedition. Those dependencies give players reasons to meet repeatedly. [Second Age Starter Guide, pp. 16–19, 34–40, 43–51](https://mocagh.org/origin/uosecondage-starter.pdf)
 
+### Your first commission
+
+1. Create a Ranger and start in **Greyhaven Harbor**. The normal pack includes a hatchet. This route also works in local play.
+2. Open **Atlas → Landmarks**, select **Mara the Provisioner**, and choose **Set course**. When you reach Mara, open **Contracts** and accept the **Workshop order**.
+3. In the atlas, set a course for **Orchard Oak**. The journal records your timber when you arrive. Open **Craft**, find **Fletch arrows** and choose **Make**. The order counts arrows you produce after accepting it.
+4. Return to Mara. Open **Contracts → Claim payment**. Eight arrows earn 23 gold and one point of local standing. While beside Mara, open **Atlas → Settlements → Alderwick** and choose **Book coach**. The fare is shown before departure.
+5. After arriving, leave the realm to return to your roster. Open **Backups → Download backup** if you want to carry this character, the commission history and the new location to a browser linked to the same PRISM ID.
+
 ## Historical reference and implementation targets
 
 The right column gives observable acceptance criteria for the historical target. It also distinguishes behaviors which similar-looking interfaces can easily obscure.
@@ -21,11 +29,11 @@ The right column gives observable acceptance criteria for the historical target.
 | Law and danger | Town guards could punish observed or reported crimes. The risk of assault, theft and corpse looting extended beyond hunting monsters. Spring 1998 separated fame and karma, and murder reports affected how other players and guards treated a character. [Raph Koster, *A brief history of murder in Ultima Online*](https://www.gamedeveloper.com/design/a-brief-history-of-murder-in-ultima-online) | Test the same aggression in town and in the wilderness with two independently controlled characters. Guard protection, criminal flags, fame, karma and murder counts each require distinct rules. |
 | Places and communities | Towns offered different collections of shops, stables, healers, guild halls, docks and inns. Guildstones supported membership and administration. Animals and hirelings responded to named commands. Houses and ships concentrated wealth and gave groups a meeting place. [Second Age manual, Companions and town maps](https://www.mocagh.org/origin/uosecondage-manual.pdf) · [UK manual, Guild Stones](https://www.mocagh.org/origin/uosecondageuk-manual.pdf) | Two players should be able to meet at a landmark, outfit one another, and return to find their possessions and associations intact. A static guild hall or boat alone cannot satisfy that test. |
 
-## Greyhaven's geography
+## Greyhaven and the continent
 
 Greyhaven puts the provisioner, banker, loom and forge within walking distance of the harbor. To the northwest, Briarwood supplies timber and shelters a wolf. Dunmere Quarry provides ore northeast of town. Southeast, the Hollow Crypt holds a strongbox and a warden. The pier offers fishing without a wilderness trip. The healer in town and the shrine towards the quarry give the player two recovery routes. An independent walkability check reached a cardinally adjacent tile for each of the original sixteen mainland interactions from the starting square.
 
-The dock supports fishing and a skiff route between the Greyhaven mooring and Lantern Isle. A sailor boards at a berth, steers across water and makes fast at a wharf to resume walking. Historical ship ownership, crew access and cargo holds remain expansion targets, alongside the full map of Britannia, the Lost Lands and their dungeon networks.
+Greyhaven is the northwestern port on a 1,024 × 1,024 tile continent with twelve settlements, six named dungeon sites and 256 streamed districts. The Alder Road leads inland, and regional provisioners sell passage on connecting coach and ferry routes. The local dock supports fishing and a skiff route between Greyhaven and Lantern Isle. A sailor boards at a berth, steers across water and makes fast at a wharf to resume walking. Historical ship ownership, crew access and cargo holds remain expansion targets, alongside the full map of Britannia, the Lost Lands and their dungeon networks.
 
 ## Browser build and remaining gaps
 
@@ -47,12 +55,12 @@ Frontier consent starts off each time a character joins Stitch. A participant ca
 
 These are Greyhaven rules for a voluntary encounter. The historical shard allowed criminal aggression without the victim enrolling and supported murder reports. Greyhaven peers authenticate their identities and publish their own positions, health and saved criminal records. Character holdings, corpses and convictions live in the character's browser. Peer departure, partitions and clock disagreement can interrupt a verdict. A permanent shard would need a durable authority for health, law, ownership and recovery. [Historical account of notoriety and murder reports](https://www.gamedeveloper.com/design/a-brief-history-of-murder-in-ultima-online)
 
+### Player guilds
+
+A founder signs the charter and its membership register with a PRISM device. Applicants sign an invitation acceptance, members keep the signed roster after reconnecting, and connected members can speak across districts. The founder can dismiss a member or dissolve the charter. Origin's physical guildstone also gave members voting and fealty functions. Physical stones, succession, votes, wars, guild-owned property and an operator-backed membership registry remain future work. [Second Age manual, Guild Stones](https://www.mocagh.org/origin/uosecondageuk-manual.pdf)
+
 ## Sequence for the full shard
 
-1. **Complete the single-character economy.** Settle inventory ownership, tool checks, prices, resource depletion, profession gains and death transfers. Play the blacksmith's trip with every starter role and compare the time, risks and rewards.
-2. **Establish shared authority.** Place characters, loose items, monsters, corpses and shop transactions in a durable shard state. Test two PRISM identities acting on the same stack of ore, corpse or trade offer. Rejoin from a fresh browser and verify the committed result. Presence and speech can be validated independently.
-3. **Implement social consequences.** Add witnessed theft, temporary criminal flags, guard response, murder reports, fame and karma after combat and item ownership have a shared authority. Verify innocent, aggressor, bystander and guard viewpoints on the same event.
-4. **Add regional travel and production chains.** Expand beyond the harbor with authored towns, mines, dungeons, boats, recall runes and regional vendors. Add long crafting chains, more creatures, spell circles, taming, hirelings and musical skills. Give each route a reason to travel and something worth bringing back.
-5. **Add long-lived player institutions.** Persist housing placement and access, secure storage, player vendors and guildstones. Exercise concurrent ownership changes, shard restarts and recovery before describing the economy as persistent.
+The execution roadmap records the implemented continent, market and social systems, the dependency order for durable authority, and an observable player exit criterion for each proposed release. [World expansion plan](world-expansion-plan.md)
 
 The pre-release ecological AI is a poor compatibility target. Lead designer Raph Koster records that it was removed during beta, while resource yields for harvesting and crafting survived. The shipped economy and the possessions players accumulated are the more relevant reference. [Raph Koster on the ecology](https://www.raphkoster.com/games/snippets/did-players-destroy-the-uo-ecology/)
