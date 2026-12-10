@@ -1,0 +1,49 @@
+import { loadGuest } from './wasm.js';
+
+const shardModule = await loadGuest(new URL('../vendor/prism/shards-rules.wasm', import.meta.url));
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const actionAnswers = new Map();
+
+function verdict(request) {
+  // Text/1 has a monotonic allocator, so each distinct request runs in a fresh instance.
+  const guest = new WebAssembly.Instance(shardModule, {}).exports;
+  const message = encoder.encode(request);
+  const at = guest.holo_alloc(message.length) >>> 0;
+  new Uint8Array(guest.memory.buffer, at, message.length).set(message);
+  const packed = BigInt.asUintN(64, guest.holo_run(at, message.length));
+  const offset = Number(packed >> 32n);
+  const length = Number(packed & 0xffffffffn);
+  if (length > 64 || offset + length > guest.memory.buffer.byteLength) {
+    throw new Error('Invalid shard rule response');
+  }
+  const answer = decoder.decode(new Uint8Array(guest.memory.buffer, offset, length));
+  if (answer === '1') return 1;
+  if (answer === '0') return 0;
+  throw new Error(`Shard rule refused: ${answer}`);
+}
+
+export function canAct(alive, near, targetReady) {
+  const request = `A${Number(Boolean(alive))}${Number(Boolean(near))}${Number(Boolean(targetReady))}`;
+  if (!actionAnswers.has(request)) actionAnswers.set(request, Boolean(verdict(request)));
+  return actionAnswers.get(request);
+}
+
+export function skillAdvance(currentTenths, totalTenths) {
+  for (const observation of [currentTenths, totalTenths]) {
+    if (!Number.isInteger(observation) || observation < 0 || observation > 9999) {
+      throw new RangeError('Skill observations must be integer tenths between 0 and 9999');
+    }
+  }
+  const current = String(currentTenths).padStart(4, '0');
+  const total = String(totalTenths).padStart(4, '0');
+  return currentTenths + verdict(`S${current}${total}`);
+}
+
+// The guest accepts the entire nonnegative safe-integer range of a JS shard balance.
+export function canTransfer(available, units) {
+  if (!Number.isSafeInteger(available) || available < 0 || !Number.isSafeInteger(units) || units < 0) return false;
+  const balance = String(available).padStart(16, '0');
+  const quantity = String(units).padStart(16, '0');
+  return Boolean(verdict(`T${balance}${quantity}`));
+}

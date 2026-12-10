@@ -1,0 +1,16 @@
+{
+  "artifacts": [
+    {
+      "product": "Verdant Studio",
+      "upstream": "https://github.com/afflom/verdant-studio/blob/9feafc209c397bc4a24ca5e9443ec1d7ec8da3fe/app/src/Catalog/SkillAtom.lex.tex",
+      "path": "prism/app/src/Catalog/SkillAtom.lex.tex",
+      "sha256": "dcc93f3b98ac6cac993072ed60dd74840971e430427e09340c46e7795e63daeb"
+    },
+    {
+      "product": "Verdant Engine",
+      "upstream": "https://github.com/afflom/verdant-engine/blob/8b0e70a7991b2cc09b4dc3fdeff974b6f4dede8a/site/verdant-wasm.wasm",
+      "path": "vendor/verdant-engine/verdant-wasm.wasm",
+      "sha256": "a8369cd1fb4215c4ce287412eabe9eb7647e0d43b2a87c9065d6546a5c306e27"
+    }
+  ]
+}

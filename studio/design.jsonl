@@ -1,0 +1,30 @@
+{"id":"REQ-WORLD","statement":"Build a browser-playable isometric fantasy shard inspired by early Ultima Online.","stakeholder":"player","evidence":{"identity":{"agent":"project-request","artifact":"brief.md"}}}
+{"id":"REQ-CLASSIC","statement":"Model use-based character progression, trade, gathering, crafting, combat, death and recovery with the classic rules as the reference.","stakeholder":"player","evidence":{"refinement":{"requirement":"REQ-WORLD"}}}
+{"id":"REQ-HOST","statement":"Publish the static browser client on GitHub Pages.","stakeholder":"maintainer","evidence":{"identity":{"agent":"project-request","artifact":"brief.md"}}}
+{"id":"REQ-IDENTITY","statement":"Connect using Stitch and Prism ID and let the player create characters independently of that identity.","stakeholder":"player","evidence":{"identity":{"agent":"project-request","artifact":"brief.md"}}}
+{"id":"REQ-TOOLS","statement":"Use Verdant Studio, Verdant Engine and the LexLean and Prism standards for game modeling and implementation.","stakeholder":"maintainer","evidence":{"identity":{"agent":"project-request","artifact":"brief.md"}}}
+{"construct":"GreyhavenHarbor","req":"REQ-WORLD"}
+{"construct":"IsometricTerrain","req":"REQ-WORLD"}
+{"construct":"TargetedAction","req":"REQ-CLASSIC"}
+{"construct":"SkillPractice","req":"REQ-CLASSIC"}
+{"construct":"ResourceHarvest","req":"REQ-CLASSIC"}
+{"construct":"RecipeProduction","req":"REQ-CLASSIC"}
+{"construct":"MerchantTrade","req":"REQ-CLASSIC"}
+{"construct":"CombatEncounter","req":"REQ-CLASSIC"}
+{"construct":"CorpseRecovery","req":"REQ-CLASSIC"}
+{"construct":"CharacterRoster","req":"REQ-IDENTITY"}
+{"construct":"ShardPresence","req":"REQ-IDENTITY"}
+{"construct":"BrowserRelease","req":"REQ-HOST"}
+{"construct":"ShardRuleGuest","req":"REQ-TOOLS"}
+{"construct":"ProfessionTemplate","req":"REQ-CLASSIC"}
+{"construct":"EquipmentAndBackpack","req":"REQ-CLASSIC"}
+{"construct":"SpellcastingAndReagents","req":"REQ-CLASSIC"}
+{"construct":"HealerResurrection","req":"REQ-CLASSIC"}
+{"construct":"BankVault","req":"REQ-CLASSIC"}
+{"construct":"CottagePlacement","req":"REQ-CLASSIC"}
+{"construct":"AnimalCompanion","req":"REQ-CLASSIC"}
+{"construct":"ShardSpeech","req":"REQ-IDENTITY"}
+{"construct":"ResourceClaim","req":"REQ-IDENTITY"}
+{"construct":"PrismCharacterArchive","req":"REQ-IDENTITY"}
+{"construct":"TideglassSentinel","req":"REQ-CLASSIC"}
+{"construct":"IslandSailing","req":"REQ-CLASSIC"}

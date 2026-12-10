@@ -1,0 +1,6 @@
+name = "PrismShardsRules"
+version = "0.1.0"
+defaultTargets = ["PrismShardsRules"]
+
+[[lean_lib]]
+name = "PrismShardsRules"

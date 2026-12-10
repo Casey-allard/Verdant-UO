@@ -1,0 +1,20 @@
+{
+  "repository": "https://github.com/afflom/stitch",
+  "revision": "1607d53dfc5a34324f8102123d166d727cc66634",
+  "license": "MIT, Syntra Labs (as declared in upstream README and package.json)",
+  "sha256": {
+    "src/prism-id.js": "9b32ec3e3d98e959887b2092f370d97b970eb75928b636faf96527e6d9b79a48",
+    "src/layer5-transport/index.js": "cc2cd97926df848aea0031a2a405fe0561881ccf06723ea0bca8a60ffb4485f8",
+    "src/layer5-transport/signaling.js": "422137184e9a95a55c2c1ec7f9bd8c6a21986675a4041ce62f8451c61bb4b876",
+    "src/layer5-transport/dns-wire.js": "186267ac0296ed22d84665627400999d0ee1643e618088309c799f0299e87185",
+    "src/layer5-transport/channel-flow.js": "728ba79197ce0fd73a289a713a7eead42f031deeb55727b720f96e88b5bedaf3",
+    "src/layer5-transport/relay-framing.js": "35672c5720f5f1e5d009f1875a1c63de3a6badea2546d66baf73c77fb7c90ae0",
+    "src/layer2-schedulers/policy.js": "8f2074f8fe07a7b1fda51896d78f11a797564afb64accebc7291261e5c00639f",
+    "src/layer1-uor/effects.js": "b685f497bf80f1ad58a2176e83d32b106e3bb718cb542a75a2b9c1bf6a8b4fb0",
+    "src/layer1-uor/generated-model.js": "fae51244e2b96601978233863e86aee96f35ef5a15ad4af4d3e687a9d770fb11",
+    "src/layer1-uor/contracts.js": "94c67e0811f78029b251c55edbf365b2335040106b8125fa5298e59315d2c2d3",
+    "src/layer1-uor/custody.js": "597b34d6740b6b371e30af24ee18cd10f8c4142da38e616b9ec5e04d042ab74c",
+    "package.json": "4cca578575a541919497c9ed1c517e970b7d820d464c7d594b8f0cb7bd23a3f4",
+    "README.md": "eee856a847a299265aac59aa11e2d068ef21a0c98625acddf220c0452c8040ca"
+  }
+}

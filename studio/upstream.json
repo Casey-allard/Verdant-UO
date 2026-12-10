@@ -1,0 +1,24 @@
+{
+  "repository": "afflom/verdant-studio",
+  "commit": "9feafc209c397bc4a24ca5e9443ec1d7ec8da3fe",
+  "packages": [
+    {
+      "name": "verdant_admit",
+      "directory": "certified-admit/packages/rust-std/verdant_admit",
+      "files": {
+        "Cargo.toml": "b7565b68dbe4940727fcb0f46031468fb86013a246e2176b2be4308902099d47",
+        "src/lib.rs": "e729539327bfb22e01dfa82248e61826cea5facf9454a59633fdbfd28b0b5913",
+        "src/main.rs": "3ab459109639852ebca422a920216751f2a6f72b976da1112fb6fa8653446324"
+      }
+    },
+    {
+      "name": "verdant_studio",
+      "directory": "certified/packages/rust-std/verdant_studio",
+      "files": {
+        "Cargo.toml": "f679bbada09e4f9bbbbfa83a0f84add72c57d0c9fbdb383df119ab311cc318e7",
+        "src/lib.rs": "6c750424e42a40ff4a8e115cc4d4c3671669c0af4ffc8fc686f0bcaf5b65f959",
+        "src/main.rs": "6be4de524359333ae3175551aa107bf3faee3199355f85bd2758889e26028fe6"
+      }
+    }
+  ]
+}

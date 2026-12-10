@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101513"><meta name="description" content="Enter Greyhaven Harbor, a classless fantasy role-playing world inspired by the Second Age of Ultima Online.">
+<title>Shards of Verdant · Realm Gate</title><link rel="icon" href="./assets/ui/crest.svg" type="image/svg+xml">
+<link rel="preload" as="image" href="./assets/illustrations/greyhaven.webp"><link rel="stylesheet" href="./style.css">
+</head><body>
+<header class="site-header"><div class="header-inner">
+<a class="brand" href="#gate" aria-label="Shards of Verdant, realm gate"><svg aria-hidden="true"><use href="./assets/ui/glyphs.svg#crest"></use></svg><span>Shards <i>of</i> Verdant</span></a>
+<nav aria-label="Main navigation"><a href="#gate" data-nav="gate" class="active">Realm gate</a><a href="#guide" data-nav="guide">Field guide</a><a href="#atlas" data-nav="atlas">World atlas</a></nav>
+<div class="header-actions"><button type="button" id="audio" class="icon-btn" aria-label="Enable ambience" title="Enable ambience"><svg class="icon"><use href="./assets/ui/glyphs.svg#mute"></use></svg></button><button type="button" id="identity" class="identity-btn"><svg class="icon"><use href="./assets/ui/glyphs.svg#gem"></use></svg><span>Prism ID</span></button></div>
+</div></header>
+<main id="gate" class="shell">
+<div class="section-line"><span><i class="diamond"></i> Realm gateway</span><span class="shard-label"><i class="status-dot"></i> Greyhaven shard</span></div>
+<div class="gate-grid">
+<section class="hero inset-frame" aria-label="Welcome to Greyhaven Harbor">
+<img class="hero-art" src="./assets/illustrations/greyhaven.webp" alt="A lantern-lit harbor winds below a turreted castle at dusk." fetchpriority="high">
+<div class="hero-shade"></div><i class="corner a"></i><i class="corner b"></i><i class="corner c"></i><i class="corner d"></i>
+<div class="hero-content"><div class="eyebrow hero-kicker"><span></span> A classic online role-playing world</div>
+<h1>Shards <em>of</em><br>Verdant</h1>
+<p>Make your name on the shores of Greyhaven.<br class="wide"> Every trade, spell, and blade is learned by doing.</p></div>
+<button class="hero-place" data-open="atlas"><svg class="icon"><use href="./assets/ui/glyphs.svg#pin"></use></svg> Greyhaven Harbor <svg class="icon tiny"><use href="./assets/ui/glyphs.svg#arrow-up"></use></svg></button>
+</section>
+<section class="character panel-frame" aria-labelledby="char-title"><div class="panel-head"><div class="eyebrow"><span class="short-line"></span> Character hall</div><h2 id="char-title">Create character</h2></div>
+<div id="roster"></div>
+<form id="create-form"><div class="label-row"><span class="field-label">Starting discipline</span><button class="field-link" data-open="custom" type="button">Customize</button></div><div class="paths" role="group" aria-label="Starting discipline"></div>
+<div class="discipline-note" id="discipline-note"></div>
+<label class="field-label" for="character-name">Character name</label><div class="input-wrap"><input id="character-name" name="character-name" maxlength="24" minlength="2" required autocomplete="off" value="Alden Grey" aria-describedby="form-error"><button type="button" class="icon-btn" id="roll-name" title="Generate a name" aria-label="Generate a name"><svg class="icon"><use href="./assets/ui/glyphs.svg#dice"></use></svg></button></div>
+<p id="form-error" class="error" role="alert"></p><button type="submit" class="gold-button enter" disabled><span>Enter realm</span><svg class="icon"><use href="./assets/ui/glyphs.svg#arrow"></use></svg></button></form>
+<div class="entry-foot"><label class="network-check"><input type="checkbox" id="join-stitch" checked> Join the Stitch network</label><button class="info-dot" type="button" data-open="identity" aria-label="How network play and Prism ID work">i</button></div>
+</section></div>
+<section class="handbook"><div class="heading-row"><h2>Traveler’s field guide</h2><span class="ornament-rule"></span><a href="#guide">View guide <svg class="icon tiny"><use href="./assets/ui/glyphs.svg#arrow"></use></svg></a></div><div class="chapter-cards" id="chapter-cards"></div></section>
+</main>
+<main class="shell" id="play" hidden></main>
+<footer class="site-footer"><div class="footer-inner"><span><i class="diamond"></i> Shards of Verdant</span><small>Built with Verdant Engine</small><a href="https://github.com/Casey-allard/Verdant-UO" target="_blank" rel="noopener">Project repository <svg class="icon tiny"><use href="./assets/ui/glyphs.svg#arrow-up"></use></svg></a></div></footer>
+<dialog id="dialog" class="realm-dialog"><div class="dialog-box"><button class="dialog-close icon-btn" type="button" aria-label="Close dialog"><svg class="icon"><use href="./assets/ui/glyphs.svg#close"></use></svg></button><div id="dialog-content"></div></div></dialog>
+<div id="notice" role="status" aria-live="polite"></div>
+<script type="module" src="./src/main.js"></script>
+</body></html>

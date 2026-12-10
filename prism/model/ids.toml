@@ -1,0 +1,31 @@
+spec = "template/2"
+
+[[id]]
+id = "ACT-01"
+level = "build"
+suite = "shard"
+statement = "A targeted action requires a living actor, a nearby target and a ready target"
+theorems = ["App.action_requires_three_conditions"]
+
+[[id]]
+id = "SKILL-01"
+level = "build"
+suite = "shard"
+statement = "Practice grants one tenth only below both the individual and aggregate caps"
+theorems = ["App.growth_obeys_both_caps"]
+
+[[id]]
+id = "SHARD-02"
+level = "build"
+suite = "shard"
+statement = "An empty shard request is refused"
+failure = "invalid request"
+negative = "SHARD-02"
+theorems = ["App.empty_is_refused"]
+
+[[id]]
+id = "ITEM-01"
+level = "build"
+suite = "shard"
+statement = "An item or coin transfer requires a positive quantity fully covered by the available stack"
+theorems = ["App.transfer_respects_balance"]

@@ -1,0 +1,18 @@
+spec = "template/2"
+
+[[authority]]
+id = "VERDANT-STUDIO-SKILL-ATOM"
+name = "Verdant Studio SkillAtom catalog encoding"
+issuer = "Verdant Studio"
+edition = "9feafc209c397bc4a24ca5e9443ec1d7ec8da3fe"
+canonical_id = "Catalog.SkillAtom"
+source_role = "normative"
+retrieval_date = "2026-12-10"
+url = "https://github.com/afflom/verdant-studio/blob/9feafc209c397bc4a24ca5e9443ec1d7ec8da3fe/app/src/Catalog/SkillAtom.lex.tex"
+media_type = "text/x-tex"
+license = "MIT OR Apache-2.0"
+redistribution = "redistributable"
+statement = "The action and simulation constructors are the upstream Studio skill-atom vocabulary."
+artifact = "app/src/Catalog/SkillAtom.lex.tex"
+checksum = "dcc93f3b98ac6cac993072ed60dd74840971e430427e09340c46e7795e63daeb"
+realized_by = ["ACT-01", "SKILL-01"]
