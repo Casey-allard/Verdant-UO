@@ -20,7 +20,9 @@ async function transact(mode, work) {
       let result;
       tx.oncomplete = () => resolve(result);
       tx.onabort = () => reject(tx.error || new Error('Identity storage was interrupted.'));
-      work(tx.objectStore('devices'), tx.objectStore('settings'), value => { result = value; });
+      work(tx.objectStore('devices'), tx.objectStore('settings'), (value) => {
+        result = value;
+      });
     });
   } finally {
     db.close();
@@ -75,7 +77,10 @@ export function saveSession(session, { select = false, initial = false } = {}) {
           // Joining an already held profile concurrently must retain its
           // nonextractable device key. Preserve other tabs’ signed bindings.
           const sameDevice = prior.result.device.id === session.device.id;
-          next = { ...(sameDevice ? session : prior.result), log: mergeLogs(prior.result.log, session.log) };
+          next = {
+            ...(sameDevice ? session : prior.result),
+            log: mergeLogs(prior.result.log, session.log),
+          };
         }
         devices.put(next, next.prism);
         if (select || !selection.result) settings.put(next.prism, 'active');

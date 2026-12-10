@@ -1,0 +1,6 @@
+# VerdantUI components
+
+Upstream is afflom/VerdantUI, revision `b1bd7ff14859259d047a73c16d3de03c4421fa20`. Its package metadata declares `Apache-2.0`. A copy of the license accompanies this distribution. [Upstream package](https://github.com/afflom/VerdantUI/blob/b1bd7ff14859259d047a73c16d3de03c4421fa20/package.json) · [License](LICENSE-APACHE)
+
+- `vram-backing.js` distributes `MemoryBackingStore`, `OpfsSyncBackingStore` and their I/O limit from `src/engine/vramBackingStore.ts`. The project selected these declarations and removed TypeScript types. Their read, close and partial-range logic is upstream code. The reproducible generation script checks the upstream SHA-256 first. [Source](https://github.com/afflom/VerdantUI/blob/b1bd7ff14859259d047a73c16d3de03c4421fa20/src/engine/vramBackingStore.ts) · [Reproducer](../../scripts/build-vram.mjs)
+- `assets/world/verdant-simd.wasm` is the direct output of upstream `buildVerdantSimdModuleBytes(false, false)`. Both boolean arguments select its strict, unshared implementation. The game calls the public `mul_mat_f32` export. [Source](https://github.com/afflom/VerdantUI/blob/b1bd7ff14859259d047a73c16d3de03c4421fa20/src/engine/verdantWasmSimd.ts) · [Reproducer](../../scripts/build-world-kernel.mjs)

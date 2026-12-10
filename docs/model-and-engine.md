@@ -1,6 +1,6 @@
 # How Greyhaven runs its models
 
-A character trying to gather wood supplies three observations to the shard rule guest. The actor must be alive, close enough and able to use the resource. The game asks the same guest whether a successful use may raise a skill. A separate transfer rule checks quantities for reagents, recipes, merchants and the bank. These decisions run locally in the browser.
+A character trying to gather wood supplies three observations to the shard rule guest. The actor must be alive, close enough and able to use the resource. The game asks the same guest whether a successful use may raise a skill. A separate transfer rule checks quantities for reagents, recipes, merchants and the bank. The frontier steward asks the guest whether an attack is permitted, declined or intercepted by the harbor guards. The target's browser independently asks again before losing health.
 
 ## Model and runtime boundaries
 
@@ -13,25 +13,43 @@ A character trying to gather wood supplies three observations to the shard rule 
 
 The use roll, game clock, inventory mutation, enemy behavior, renderer, networking and browser storage are implemented outside the Lean kernel. The formal results cover its registered decision functions. [Registered guarantees](../prism/CONFORMANCE.md)
 
+## Release requirements
+
+Verdant Studio admits 13 requirements and 34 constructs for this release. Eight refinements bind a feature to its executable entry points and acceptance evidence. The local Studio reproducer resolves these references after it regenerates the registers. [Admission input](../studio/design.jsonl) · [Generated requirements](../studio/model/requirements.json)
+
+| Studio construct | Game behavior | Acceptance evidence |
+| --- | --- | --- |
+| `SkiffNavigation` | Board at the fishing pier, steer through navigable water, land on Lantern Isle and bring its cargo home. | [Navigation and persistence](../tests/world.test.js) |
+| `SentinelTurnResolution` | The steward resolves turns against the 90-HP Tideglass Sentinel. Alternating travelers earn resonance damage, and each participant has a durable reward receipt. | [Encounter rules](../src/encounter.js) · [Two-browser fight](../tests/encounter_browser.py) |
+| `FrontierConsentAndGuards` | The steward and target apply the same compiled consent and jurisdiction rule. Token, distance, health, freshness and cooldown checks surround this decision. | [Formal rules](../prism/CONFORMANCE.md) · [Frontier tests](../tests/frontier.test.js) |
+| `PeerExchangeEscrow` | Two travelers reserve goods or gold, review offers, and accept the same revision. A durable commit or abort can be replayed after disconnects. | [Trade state machine](../src/trade.js) · [Inventory and recovery tests](../tests/trade.test.js) |
+| `EquipmentPaperdoll` | The visual equipment slots and loose backpack refer to one inventory. Removing a worn sword returns one copy to the bag, and equipping it updates the figure. | [Paperdoll](../src/paperdoll.js) · [Pages browser test](../tests/pages_smoke.py) |
+| `MarkedRuneTravel` and `TimedMageryEffects` | Fifteen implemented spells span eight circles. The spell model includes marked destinations, two-way gates, poison pulses, temporary wards and delayed explosion damage. | [Spell and travel tests](../tests/magery.test.js) · [Archive round trip](../tests/backup.test.mjs) |
+| `PrivateCharacterRestore` | Linked member devices can exchange an encrypted character file and explicitly confirm replacement. | [Backup tests](../tests/backup.test.mjs) |
+| `WorldGeometryBacking` | The 4,096 world tiles use VerdantUI tensor projection and Verdant Engine terrain. VerdantUI's backing store supplies the geometry slab, checking cached bytes before reuse. | [Geometry cache tests](../tests/world-geometry.test.js) · [World tests](../tests/world.test.js) |
+
 ## Character archives
 
-Players can download a versioned character file and restore it on a member device linked to the same Prism ID. The file contains a public owner digest, the version, and authenticated ciphertext from Stitch's private-boundary seal. The encrypted record covers the character, equipment, skills and locks, bank, cottage, companion, frontier convictions, personal corpses, log and saved local creature/resource observations. The boundary key remains in the browser identity database. The world encounter and other travelers belong to their shard. [Stitch adapter](../src/backups.js)
+Players can download a versioned character file and restore it on a member device linked to the same Prism ID. The file contains a public owner digest, the version, and authenticated ciphertext from Stitch's private-boundary seal. The encrypted record covers the character, equipment, skills and locks, bank, cottage, companion, frontier convictions, completed exchange receipts, marked runes, spell effects, personal corpses, log and saved local creature/resource observations. The boundary key remains in the browser identity database. The world encounter and other travelers belong to their shard. [Stitch adapter](../src/backups.js)
 
 Restoring first validates the archive version, owner, integrity address, AES-GCM seal and game schema. The preview names the traveler and the date. Replacing existing progress requires a separate confirmation and an unchanged local snapshot. A currently played character must return to the hall before replacement. The primary character and its holdings commit in one local-storage write. [Validation](../src/backup-record.js) · [Restore tests](../tests/backup.test.mjs)
 
 The Tideglass Sentinel is a steward-owned cooperative encounter and a Studio construct. Its health, alternating attackers, recovery deadlines, backlash and one-time rewards are defined once in the executable encounter rules. [Encounter source](../src/encounter.js)
 
+An active exchange must settle or abort before the character is archived. Importing a backup into an existing character also checks the destination’s completed exchange receipts, and refuses a snapshot that would erase an existing trade decision. Copies on independent devices can diverge. The file transfer is a point-in-time copy. [Exchange ledger](../src/trade-record.js)
+
 ## Wire contract
 
-The guest implements the import-free `hologram:guest/core-wasm@1` ABI. The adapter passes ASCII bytes, bounds-checks the returned memory slice and obtains a one-byte decision. A fresh instance per distinct invocation avoids retaining allocations. Targeted-action answers are cached because their eight possible inputs exhaust the domain. [Browser adapter](../src/kernel.js)
+The guest implements the import-free `hologram:guest/core-wasm@1` ABI. The adapter passes ASCII bytes, bounds-checks the returned memory slice and obtains a one-byte decision. A fresh instance per distinct invocation avoids retaining allocations. Targeted actions and frontier verdicts each have eight possible observations. The browser caches those answers. [Browser adapter](../src/kernel.js)
 
 | Request | Encoding | Example |
 | --- | --- | --- |
+| Frontier ruling | `F` followed by three binary digits for attacker enrollment, target enrollment and either participant on guarded ground | `F100` declines, `F110` permits a wilderness strike, and `F111` orders interception. |
 | Targeted action | `A` followed by three binary digits for alive, near and ready | `A111` allows the action. `A101` declines it. |
 | Skill growth | `S` followed by two four-digit decimal quantities in tenths, current and total | `S09996999` grants one tenth. `S09997000` holds the skill at its present value. |
 | Item or gold transfer | `T` followed by two sixteen-digit decimal safe integers, available and requested | A request for ten units succeeds against a balance of ten and fails against nine. |
 
-`1` permits the action or grants a tenth. `0` declines it. A malformed request answers `invalid request`. The game adapter rejects invalid JavaScript transfer inputs before encoding.
+`1` permits the action or grants a tenth. `0` declines it. The frontier guest alone can return `2` to order guard interception. A malformed request answers `invalid request`. The game adapter rejects invalid JavaScript transfer inputs before encoding.
 
 ## Reproduce the checks
 
@@ -50,10 +68,10 @@ For the Studio lifecycle gate, install Cargo and curl and run the following. A l
 node scripts/verify-studio.mjs
 ```
 
-The gate replays admission into an empty workspace, compares all three registers byte for byte, runs Studio's checker and confirms a second admission of the same names is refused. The application stores its own registers in this repository. [Pinned Studio sources](../studio/upstream.json)
+The gate replays admission into an empty workspace, compares all three registers byte for byte, runs Studio's checker, resolves the game and test references attached to release requirements, and confirms a second admission of the same names is refused. The application stores its own registers in this repository. [Pinned Studio sources](../studio/upstream.json)
 
 ## Negative verification
 
-In a temporary copy, changing the allowed aggregate skill threshold from 7000 to 7001 tenths in `App.skillGain` made `prism-code check` reject `SKILL-01` with `contract.theorem-unproved` and `proof.rejected`. The unchanged project proved four theorems and replayed all 29 acceptance vectors. [Model register](../prism/model/ids.toml)
+In a temporary copy, changing the allowed aggregate skill threshold from 7000 to 7001 tenths in `App.skillGain` made `prism-code check` reject `SKILL-01` with `contract.theorem-unproved` and `proof.rejected`. Changing mutual enrollment to accept either participant failed `LAW-01`. Allowing a strike on guarded ground failed `LAW-02`. The unchanged project proved six theorems and replayed all 40 acceptance vectors. [Model register](../prism/model/ids.toml)
 
 The reference game's separation between presentation, engine Wasm and a game-specific Prism guest informed this architecture. The imported engines and toolchain retain their licenses. [Reference architecture](https://github.com/R4-Laboratories/uor-cs1.618/blob/c64f8f96495ff1578fc70e913576667b9de5d88f/docs/PRISM.md)

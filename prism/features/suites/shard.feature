@@ -25,3 +25,16 @@ Feature: Shard rules
     When the character tries to consume reagents, buy goods or transfer possessions
     Then a positive withdrawal up to the available amount is eligible
     And an overdraft or zero amount is ineligible
+
+  @LAW-01 @build
+  Scenario: A frontier strike is ignored unless both characters have enrolled
+    Given each authenticated character's current frontier enrollment
+    When either participant has opted out
+    Then the frontier guest declines the strike even if the other has opted in
+
+  @LAW-02 @build
+  Scenario: An enrolled pair in guarded territory triggers intervention and a wilderness pair can strike
+    Given both adjacent living characters have opted in
+    When either character is inside the town guard boundary
+    Then the guest orders interception
+    And in the wilderness the guest permits the strike

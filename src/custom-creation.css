@@ -1,11 +1,94 @@
-.training-form{display:grid;gap:16px;margin:16px 0}
-.training-form fieldset{border:1px solid #485042;padding:12px 15px;margin:0;min-width:0}
-.training-form legend{color:#d8c58f;padding:0 5px;font:500 1rem Georgia,serif}
-.training-form label{display:grid;gap:4px;color:#cbcdbd;font-size:.88rem}
-.creation-attributes,.creation-skills{display:grid;gap:8px 12px}
-.creation-attributes{grid-template-columns:repeat(3,minmax(0,1fr))}
-.creation-skills{grid-template-columns:minmax(0,1fr) minmax(58px,75px)}
-.training-form input,.training-form select{min-width:0;padding:7px 8px;border:1px solid #535c49;border-radius:2px;color:#eae6ce;background:#121a16;font:inherit}
-.training-form output{display:block;margin-top:8px;color:#b7bea7;font-size:.86rem}
-.training-form .creation-error{color:#e2bf92;font-size:.9rem;margin:0}
-.training-form .creation-error:empty{display:none}
+.training-form {
+  display: grid;
+  gap: 16px;
+  margin: 16px 0;
+}
+.training-form fieldset {
+  border: 1px solid #485042;
+  padding: 12px 15px;
+  margin: 0;
+  min-width: 0;
+}
+.training-form legend {
+  color: #d8c58f;
+  padding: 0 5px;
+  font:
+    500 1rem Georgia,
+    serif;
+}
+.training-form label {
+  display: grid;
+  gap: 4px;
+  color: #cbcdbd;
+  font-size: 0.88rem;
+}
+.creation-attributes,
+.creation-skills {
+  display: grid;
+  gap: 8px 12px;
+}
+.creation-attributes {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.creation-skills {
+  grid-template-columns: minmax(0, 1fr) minmax(58px, 75px);
+}
+.training-form input,
+.training-form select {
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid #535c49;
+  border-radius: 2px;
+  color: #eae6ce;
+  background: #121a16;
+  font: inherit;
+}
+.training-form output {
+  display: block;
+  margin-top: 8px;
+  color: #b7bea7;
+  font-size: 0.86rem;
+}
+.training-form .creation-error {
+  color: #e2bf92;
+  font-size: 0.9rem;
+  margin: 0;
+}
+.training-form .creation-error:empty {
+  display: none;
+}
+
+.dye-set {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dye-set label {
+  position: relative;
+  padding: 0;
+  cursor: pointer;
+}
+.dye-set input {
+  position: absolute;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+}
+.dye-set span {
+  display: block;
+  width: 28px;
+  height: 28px;
+  background: var(--dye);
+  border: 2px solid transparent;
+  box-shadow: inset 0 0 0 1px #171b16;
+  pointer-events: none;
+}
+.dye-set input:checked + span {
+  border-color: #e5ca91;
+}
+.dye-set input:focus-visible + span {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}

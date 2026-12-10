@@ -17,6 +17,7 @@ from threading import Thread
 from urllib.parse import urlsplit
 from playwright.async_api import async_playwright
 from frontier_browser import check_frontier
+from magery_browser import cross_moongate
 from encounter_browser import fight_sentinel
 from party_ui_browser import check_party_ui
 
@@ -24,6 +25,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        gate = getattr(self.server, 'main_gate', None)
+        if gate and urlsplit(self.path).path.endswith('/src/main.js'):
+            gate[0].set()
+            gate[1].wait(25)
+        super().do_GET()
+
     def log_message(self, *args):
         pass
 
@@ -88,8 +96,8 @@ async def main():
                     const {id} = await net.getPrismIdentity();
                     window.peers = []; window.messages = []; window.statuses = [];
                     window.shared = {v:1,nodes:[]};
-                    window.shard = await net.joinShard({character:{name,x:8,y:9,profession:'Scribe'},
-                      iceServers:testIce, onPartyNotice:v=>(window.notices??=[]).push(v),
+                    window.shard = await net.joinShard({character:{name,x:8,y:9,profession:'Scribe',characterId:'test-avatar-'+name},
+                      iceServers:testIce, onTrade:(message,sender)=>{window.lastTrade={message,sender};}, onPartyNotice:v=>(window.notices??=[]).push(v),
                       onPartyAid:p=>{window.bandagedBy=p.id;return {ok:true};}, onPresence: v=>peers=v, onChat: v=>messages.push(v),
                       onStatus:v=>statuses.push(v),onAuthority:v=>{window.host=v;window.game?.setWorldAuthority(v,intent=>shard.worldIntent(intent));},
                       getWorld:()=>window.game?.getSharedWorld() ?? shared,onWorld:v=>{window.shared=v;window.game?.applySharedWorld(v);},
@@ -103,11 +111,26 @@ async def main():
             assert await a.evaluate('peers[0].id') == second
             assert await b.evaluate('peers[0].id') == first
             assert await a.evaluate('host') and not await b.evaluate('host')
-            await b.evaluate('shard.update({x:9,dead:false})')
-            await a.wait_for_function('peers[0].x===9')
+            trade = {'v': 1, 'type': 'offer', 'tradeId': 'transport-test', 'fromChar': 'test-avatar-Eryn', 'toChar': 'test-avatar-Ivo'}
+            assert not await a.evaluate('([id,msg])=>shard.tradeSend(id,{...msg,toChar:"other-character"})', [second,trade])
+            assert await a.evaluate('([id,msg])=>shard.tradeSend(id,msg)', [second,trade])
+            await b.wait_for_function('window.lastTrade?.message.tradeId === "transport-test"')
+            assert await b.evaluate('lastTrade.sender.id') == first
+            assert await b.evaluate('lastTrade.sender.characterId') == 'test-avatar-Eryn'
+            await b.evaluate('shard.update({x:9,dead:false,color:"#8154a0"})')
+            await a.wait_for_function('peers[0].x===9 && peers[0].color==="#8154a0"')
+            await b.evaluate('shard.update({gate:{id:"test-gate",until:Date.now()+30000,from:{x:31,y:31},to:{x:32,y:31}}})')
+            await a.wait_for_function('peers[0].gate?.to.x === 32')
+            await b.evaluate('shard.update({gate:{id:"bad-gate",until:Date.now()+90000,from:{x:31,y:31},to:{x:32,y:31}}})')
+            await a.wait_for_function('peers[0].gate === null')
             await b.evaluate('shard.say("By the harbour.")')
             await a.wait_for_function('messages[0]?.text==="By the harbour."')
             assert await a.evaluate('messages[0].id') == second
+            await b.evaluate('shard.update({x:40,y:40})')
+            await a.wait_for_function('peers[0].x===40')
+            assert not await b.evaluate('shard.say("Outside hearing range.")')
+            await b.evaluate('shard.update({x:9,y:9})')
+            await a.wait_for_function('peers[0].x===9')
             await b.evaluate('shard.worldIntent({kind:"harvest",id:"ore",requestId:"request-1"})')
             await a.wait_for_function('window.intent?.position.x===9')
             await b.wait_for_function('shared.nodes[0]?.id==="ore"')
@@ -125,6 +148,7 @@ async def main():
             await a.evaluate("shard.party.offerAid(()=>({ok:true}))")
             await b.wait_for_function("window.bandagedBy === " + json.dumps(first))
             await fight_sentinel(a, b)
+            await cross_moongate(a, b)
             await a.evaluate('shard.close()')
             await b.wait_for_function('peers.length === 0 && host')
             await b.evaluate('shard.close()')
@@ -150,11 +174,21 @@ async def main():
             await b.locator('#profiles').select_option(second)
             await b.wait_for_function("document.querySelector('#held').textContent === " + json.dumps(second))
             hud_a, hud_b = await client(), await client()
-            await check_party_ui(hud_a, hud_b, ice)
+            await check_party_ui(hud_a, hud_b, ice, server)
+            isolated = await browser.new_context()
+            await isolated.route('https://ntfy.sh/**', lambda route: route.abort())
+            await isolated.route_web_socket('wss://ntfy.sh/**', lambda ws: ws.close(code=1013, reason='Fixture outage'))
+            lone = await isolated.new_page()
+            lone.on('pageerror', lambda exc: errors.append(str(exc)))
+            await lone.goto(origin + '/identity.html')
+            await join(lone, 'Aster')
+            await lone.wait_for_function("statuses.at(-1)?.state === 'degraded'")
+            assert await lone.evaluate('peers.length === 0 && host')
+            await lone.evaluate('shard.close()')
             assert not errors, errors
             await browser.close()
             print('PASS: isolated profiles, signed presence, WebRTC movement/chat, resource authority, '
-                  'parties, private speech, rally, peer aid, cooperative sentinel, frontier, steward departure, identity reload, wrong-code rejection, existing-ID linking, roster selection and two-client HUD party flow')
+                  'parties, private speech, rally, peer aid, cooperative sentinel, frontier, steward departure, identity reload, wrong-code rejection, existing-ID linking, roster selection, gate presence, provider outage and two-client Party/Trade/Frontier HUD')
     finally:
         if turn:
             turn.terminate()

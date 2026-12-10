@@ -16,7 +16,11 @@ const target = join(temp, 'target');
 async function upstreamBytes(relative) {
   if (checkout) return readFile(join(checkout, relative));
   const url = `https://raw.githubusercontent.com/${pins.repository}/${pins.commit}/${relative}`;
-  return execFileSync('curl', ['--fail', '--silent', '--show-error', '--location', '--retry', '2', url], { maxBuffer: 2 * 1024 * 1024 });
+  return execFileSync(
+    'curl',
+    ['--fail', '--silent', '--show-error', '--location', '--retry', '2', url],
+    { maxBuffer: 2 * 1024 * 1024 },
+  );
 }
 
 try {
@@ -28,7 +32,19 @@ try {
       await mkdir(dirname(join(crate, path)), { recursive: true });
       await writeFile(join(crate, path), bytes);
     }
-    execFileSync('cargo', ['build', '--release', '--offline', '--manifest-path', join(crate, 'Cargo.toml'), '--target-dir', target], { stdio: 'inherit' });
+    execFileSync(
+      'cargo',
+      [
+        'build',
+        '--release',
+        '--offline',
+        '--manifest-path',
+        join(crate, 'Cargo.toml'),
+        '--target-dir',
+        target,
+      ],
+      { stdio: 'inherit' },
+    );
   }
   const cwd = join(temp, 'workspace');
   await mkdir(join(cwd, 'model'), { recursive: true });
@@ -40,6 +56,32 @@ try {
   for (const filename of ['admissions.json', 'requirements.json', 'register-lock.json']) {
     const path = join('model', filename);
     assert.deepEqual(await readFile(join(cwd, path)), await readFile(join(studio, path)), path);
+  }
+  // The Studio command preserves the project's release evidence beside its requirement.
+  // Resolve its original references after replay so moved entry points and stale check names are visible.
+  const requirements = JSON.parse(await readFile(join(cwd, 'model/requirements.json'), 'utf8'));
+  const admissions = JSON.parse(await readFile(join(cwd, 'model/admissions.json'), 'utf8'));
+  for (const row of requirements.filter((r) => r.implementation)) {
+    assert.ok(
+      admissions.some((a) => a.req === row.id),
+      `${row.id} must admit a game construct`,
+    );
+    for (const kind of ['runtime', 'checks']) {
+      const refs = row.implementation[kind];
+      assert.ok(Array.isArray(refs) && refs.length > 0, `${row.id} must cite ${kind}`);
+      for (const { file, anchor } of refs) {
+        assert.ok(
+          /^(?:src|prism|tests|assets|vendor)\/[A-Za-z0-9_./-]+$/.test(file) &&
+            !file.split('/').includes('..'),
+          file,
+        );
+        const source = await readFile(join(studio, '..', file), 'utf8');
+        assert.ok(
+          typeof anchor === 'string' && anchor.length > 0 && source.includes(anchor),
+          `${row.id} cannot resolve ${file}: ${anchor}`,
+        );
+      }
+    }
   }
   const duplicate = spawnSync(admit, ['admit', 'design.jsonl'], { cwd, encoding: 'utf8' });
   assert.notEqual(duplicate.status, 0, 'Already admitted names must be refused');

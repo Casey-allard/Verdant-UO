@@ -41,6 +41,25 @@ def game_url():
                 server.shutdown()
 
 
+def check_paperdoll(page):
+    page.get_by_role("button", name="Open character paperdoll", exact=True).click()
+    doll = page.locator("#paperdoll-panel")
+    expect(doll.locator(".pd-figure")).to_be_visible()
+    main_hand = doll.locator('[data-slot="weapon"]')
+    expect(main_hand).to_have_attribute("data-item", "sword")
+    main_hand.click()
+    doll.locator('[data-doll-action="unequip"]').click()
+    expect(main_hand).to_have_attribute("aria-label", "Main hand · Empty")
+    loose_sword = doll.locator('[data-token="bag:sword"]')
+    expect(loose_sword).to_be_visible()
+    loose_sword.click()
+    doll.locator('[data-doll-action="equip"]').click()
+    expect(main_hand).to_have_attribute("data-item", "sword")
+    expect(loose_sword).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(doll).not_to_be_visible()
+
+
 def check(url):
     base = urlsplit(url)
     faults, wasm = [], set()
@@ -95,6 +114,7 @@ def check(url):
         }""")
         page.get_by_role("tab", name="Backpack").click()
         expect(page.locator("#sheet-body")).to_contain_text("Iron longsword")
+        check_paperdoll(page)
         page.locator("#war-mode").click()
         expect(page.locator("#war-mode")).to_have_attribute("aria-pressed", "true")
         page.locator("#leave").click()
@@ -108,7 +128,7 @@ def check(url):
         assert {"shards-rules.wasm", "verdant-wasm.wasm", "verdant-simd.wasm"} <= wasm, wasm
         assert not faults, faults
         browser.close()
-    print(f"PASS: gateway, rules and rendering Wasm, backpack, war mode, save and resume on {url}")
+    print(f"PASS: gateway, rules and rendering Wasm, paperdoll equipment, backpack, war mode, save and resume on {url}")
 
 
 if __name__ == "__main__":

@@ -29,3 +29,17 @@ level = "build"
 suite = "shard"
 statement = "An item or coin transfer requires a positive quantity fully covered by the available stack"
 theorems = ["App.transfer_respects_balance"]
+
+[[id]]
+id = "LAW-01"
+level = "build"
+suite = "shard"
+statement = "A frontier strike is ignored unless both characters have enrolled"
+theorems = ["App.frontier_requires_mutual_consent"]
+
+[[id]]
+id = "LAW-02"
+level = "build"
+suite = "shard"
+statement = "An enrolled pair in guarded territory triggers intervention and a wilderness pair can strike"
+theorems = ["App.frontier_respects_guarded_ground"]

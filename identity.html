@@ -1,22 +1,93 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#101513">
-<title>Prism identity · Shards of Verdant</title>
-<link rel="icon" href="./assets/ui/crest.svg"><link rel="stylesheet" href="./src/identity.css">
-</head>
-<body>
-<header><a class="brand" href="./"><img src="./assets/ui/crest.svg" alt=""> Shards <i>of</i> Verdant</a><a href="./">Return to realm gate ↗</a></header>
-<main><h1>Prism identity</h1><p class="intro">Your Prism ID identifies you to other travellers on Stitch. Characters and belongings are saved in this browser under the selected ID.</p>
-<section><h2>This browser</h2><p id="held">Reading device records…</p><select aria-label="Active Prism identity" id="profiles" hidden></select>
-<div class="actions"><button id="create" type="button">Create Prism ID</button><button id="offer" type="button" hidden>Link another device</button></div>
-<div id="offering" hidden><label for="offer-uri">One-time link · expires in five minutes</label><textarea id="offer-uri" rows="3" readonly></textarea><button id="copy" type="button">Copy link</button>
-<form id="verify" hidden><label for="code">Six-digit code shown on your other device</label><input required id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"><button>Confirm device</button></form></div></section>
-<section><h2>Use an existing ID</h2><p>On the device that holds your Prism ID, choose “Link another device” in Verdant or “Link a device” in a Prism account panel. Paste its link here. Stitch uses the public relay to exchange signed linking records.</p>
-<form id="join"><label for="uri">Device link</label><textarea id="uri" rows="2" required maxlength="4096" placeholder="Paste the one-time Prism link"></textarea><button>Link this browser</button></form><output id="pair-code"></output></section>
-<details><summary>Connection settings</summary><p>When direct WebRTC connections are blocked, add a TURN relay from your provider. Credentials stay in this tab’s session storage until cleared. Rejoin the shard to use these settings.</p>
-<form id="ice"><label for="turn-url">TURN URL</label><input id="turn-url" maxlength="512" placeholder="turns:relay.example.org:5349?transport=tcp"><label for="turn-user">Relay user name</label><input id="turn-user" maxlength="512" autocomplete="off"><label for="turn-pass">Relay credential</label><input id="turn-pass" type="password" maxlength="2048" autocomplete="off"><div class="actions"><button>Save for this tab</button><button id="clear-turn" type="button">Clear relay</button></div></form></details>
-<p id="status" role="status" aria-live="polite"></p><a href="./" class="back">Continue to Greyhaven →</a></main>
-<script type="module" src="./src/identity-page.js"></script>
-</body></html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101513" />
+    <title>Prism identity · Shards of Verdant</title>
+    <link rel="icon" href="./assets/ui/crest.svg" />
+    <link rel="stylesheet" href="./src/identity.css" />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="./"><img src="./assets/ui/crest.svg" alt="" /> Shards <i>of</i> Verdant</a
+      ><a href="./">Return to realm gate ↗</a>
+    </header>
+    <main>
+      <h1>Prism identity</h1>
+      <p class="intro">
+        Your Prism ID identifies you to other travellers on Stitch. Characters and belongings are saved
+        in this browser under the selected ID.
+      </p>
+      <section>
+        <h2>This browser</h2>
+        <p id="held">Reading device records…</p>
+        <select aria-label="Active Prism identity" id="profiles" hidden></select>
+        <div class="actions">
+          <button id="create" type="button">Create Prism ID</button
+          ><button id="offer" type="button" hidden>Link another device</button>
+        </div>
+        <div id="offering" hidden>
+          <label for="offer-uri">One-time link · expires in five minutes</label
+          ><textarea id="offer-uri" rows="3" readonly></textarea
+          ><button id="copy" type="button">Copy link</button>
+          <form id="verify" hidden>
+            <label for="code">Six-digit code shown on your other device</label
+            ><input
+              required
+              id="code"
+              inputmode="numeric"
+              pattern="[0-9]{6}"
+              maxlength="6"
+              autocomplete="off"
+            /><button>Confirm device</button>
+          </form>
+        </div>
+      </section>
+      <section>
+        <h2>Use an existing ID</h2>
+        <p>
+          On the device that holds your Prism ID, choose “Link another device” in Verdant or “Link a
+          device” in a Prism account panel. Paste its link here. Stitch uses the public relay to exchange
+          signed linking records.
+        </p>
+        <form id="join">
+          <label for="uri">Device link</label
+          ><textarea
+            id="uri"
+            rows="2"
+            required
+            maxlength="4096"
+            placeholder="Paste the one-time Prism link"
+          ></textarea
+          ><button>Link this browser</button>
+        </form>
+        <output id="pair-code"></output>
+      </section>
+      <details>
+        <summary>Connection settings</summary>
+        <p>
+          When direct WebRTC connections are blocked, add a TURN relay from your provider. Credentials
+          stay in this tab’s session storage until cleared. Rejoin the shard to use these settings.
+        </p>
+        <form id="ice">
+          <label for="turn-url">TURN URL</label
+          ><input
+            id="turn-url"
+            maxlength="512"
+            placeholder="turns:relay.example.org:5349?transport=tcp"
+          /><label for="turn-user">Relay user name</label
+          ><input id="turn-user" maxlength="512" autocomplete="off" /><label for="turn-pass"
+            >Relay credential</label
+          ><input id="turn-pass" type="password" maxlength="2048" autocomplete="off" />
+          <div class="actions">
+            <button>Save for this tab</button><button id="clear-turn" type="button">Clear relay</button>
+          </div>
+        </form>
+      </details>
+      <p id="status" role="status" aria-live="polite"></p>
+      <a href="./" class="back">Continue to Greyhaven →</a>
+    </main>
+    <script type="module" src="./src/identity-page.js"></script>
+  </body>
+</html>

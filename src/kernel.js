@@ -5,7 +5,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const actionAnswers = new Map();
 
-function verdict(request) {
+function guestAnswer(request) {
   // Text/1 has a monotonic allocator, so each distinct request runs in a fresh instance.
   const guest = new WebAssembly.Instance(shardModule, {}).exports;
   const message = encoder.encode(request);
@@ -17,7 +17,11 @@ function verdict(request) {
   if (length > 64 || offset + length > guest.memory.buffer.byteLength) {
     throw new Error('Invalid shard rule response');
   }
-  const answer = decoder.decode(new Uint8Array(guest.memory.buffer, offset, length));
+  return decoder.decode(new Uint8Array(guest.memory.buffer, offset, length));
+}
+
+function verdict(request) {
+  const answer = guestAnswer(request);
   if (answer === '1') return 1;
   if (answer === '0') return 0;
   throw new Error(`Shard rule refused: ${answer}`);
@@ -42,8 +46,28 @@ export function skillAdvance(currentTenths, totalTenths) {
 
 // The guest accepts the entire nonnegative safe-integer range of a JS shard balance.
 export function canTransfer(available, units) {
-  if (!Number.isSafeInteger(available) || available < 0 || !Number.isSafeInteger(units) || units < 0) return false;
+  if (!Number.isSafeInteger(available) || available < 0 || !Number.isSafeInteger(units) || units < 0)
+    return false;
   const balance = String(available).padStart(16, '0');
   const quantity = String(units).padStart(16, '0');
   return Boolean(verdict(`T${balance}${quantity}`));
+}
+
+const lawAnswers = new Map();
+const lawCodes = new Map([
+  ['0', 'decline'],
+  ['1', 'strike'],
+  ['2', 'intercept'],
+]);
+
+// Identical three-bit observations always name the same immutable model answer.
+export function frontierOutcome(attackerEnrolled, targetEnrolled, guarded) {
+  const request = `F${Number(attackerEnrolled === true)}${Number(targetEnrolled === true)}${Number(guarded === true)}`;
+  if (!lawAnswers.has(request)) {
+    const code = guestAnswer(request);
+    const value = lawCodes.get(code);
+    if (!value) throw new Error(`Invalid frontier rule response: ${code}`);
+    lawAnswers.set(request, value);
+  }
+  return lawAnswers.get(request);
 }

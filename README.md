@@ -2,25 +2,27 @@
 
 [Play Shards of Verdant on GitHub Pages](https://casey-allard.github.io/Verdant-UO/)
 
-Shards of Verdant is a playable browser RPG inspired by the 1999 Second Age of Ultima Online. Greyhaven is an original coastal region with a market town, forest, quarry, crypt and offshore island. You can earn a living as a smith, fish for a cottage deed, travel with a tamed animal, cast spells, or hunt alongside another traveler.
+Shards of Verdant is a playable browser RPG inspired by the 1999 Second Age of Ultima Online. Greyhaven is an original coastal region with a market town, forest, quarry, crypt and offshore island. You can earn a living as a smith, fish for a cottage deed, travel with a tamed animal, cast spells, or hunt alongside another traveler. The paperdoll shows your worn equipment and supports drag-and-drop, keyboard and touch controls. Fifteen spells span eight circles, including Mark, Recall, and Gate Travel.
+
+![A mage in Greyhaven Harbor with her spellbook open](docs/greyhaven-gameplay.webp)
 
 ## Play
 
 1. Choose a starting discipline or customize three skills and your attributes. Enter a name and enter the realm. Your browser creates a Prism ID and can keep five characters under that identity.
 2. Click the ground or use the arrows or WASD to move. Right-click also walks to a tile. Click a person or landmark to approach. The **Nearby** panel and **World atlas** provide keyboard-accessible alternatives.
 3. For a first trade, visit an oak with your starting hatchet, open **Craft** to fletch arrows, then visit Mara the Provisioner to sell them. Buy a pickaxe, mine the eastern vein, and take the ore to Ironbell Forge to smelt it.
-4. Choose **Join the Stitch network** to see and speak with other players. Invite a traveler to a party, bandage a companion, or alternate strikes against the Tideglass Sentinel. Join **Frontier** for voluntary player combat. The town guard intervenes inside Greyhaven Harbor.
+4. Choose **Join the Stitch network** to see and speak with other players. Invite a traveler to a party, trade items for gold, bandage a companion, or alternate strikes against the Tideglass Sentinel. Join **Frontier** for voluntary player combat. The town guard intervenes inside Greyhaven Harbor.
 5. Open **Prism ID** to link a device or download a sealed character backup. Restore it under the same linked identity on another browser. The character hall saves progress when you leave.
 
 ## What is shared
 
-Stitch authenticates peers and carries movement, chat, party actions, resource claims and the shared dungeon encounter. An elected browser arbitrates actions within its connected group. Character inventory, personal monsters, corpses and cottages persist in browser storage. GitHub Pages serves the client. It does not run a permanent shard server. The historical fidelity matrix tracks differences including geography, the spell catalog, open-world rules and guilds. [Classic design and development roadmap](docs/classic-design.md) · [Stitch architecture and tests](docs/stitch.md)
+Stitch authenticates peers and carries movement, chat, party actions, player trades, resource claims and the shared dungeon encounter. An elected browser arbitrates actions within its connected group. Character inventory, personal monsters, corpses and cottages persist in browser storage. GitHub Pages serves the client. It does not run a permanent shard server. The historical fidelity matrix tracks differences including geography, the spell catalog, open-world rules and guilds. [Classic design and development roadmap](docs/classic-design.md) · [Stitch architecture and tests](docs/stitch.md) · [Player exchange and recovery](docs/player-trade.md)
 
 ## Models and virtual hardware
 
 - The Verdant Studio admission tooling generates and checks the project’s requirement and construct registers. [Studio input and records](studio)
-- LexLean game rules compile through Prism into a sealed Holo and a WebAssembly guest. The browser executes that guest for action permissions, skill growth and quantity transfers. [Model and verification](docs/model-and-engine.md)
-- Verdant Engine supplies the terrain field and the modal frequencies for the original ambient score. VerdantUI’s WebAssembly SIMD128 guest projects the map’s 4,096 tiles. The isometric renderer draws original scenery, characters and equipment from those coordinates. [World and renderer](docs/world-rendering.md)
+- LexLean game rules compile through Prism into a sealed Holo and a WebAssembly guest. The browser executes that guest for action permissions, skill growth, quantity transfers and frontier combat consent. [Model and verification](docs/model-and-engine.md)
+- Verdant Engine supplies the terrain field and the modal frequencies for the original ambient score. The VerdantUI browser vRAM store reads a verified 96 KiB geometry block from origin-private storage or memory. Its WebAssembly SIMD128 guest projects all 4,096 tiles. The isometric renderer draws original scenery, characters and equipment from those coordinates. [World and renderer](docs/world-rendering.md)
 
 ## Run locally
 

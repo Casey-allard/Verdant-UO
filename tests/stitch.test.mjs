@@ -16,11 +16,21 @@ test('browser Stitch modules match their pinned source digests', async () => {
 test('party actions are bound to an accepted invitation, current route and one-use aid sequence', () => {
   const peer = { id: 'peer-a', name: 'Ivo', x: 2, y: 3 };
   const other = { ...peer, id: 'peer-b' };
-  const key = crypto.randomUUID(), sent = [];
+  const key = crypto.randomUUID(),
+    sent = [];
   let heals = 0;
-  const party = createParty({ available: () => [peer, other], local: () => ({x:3,y:4}),
-    notice() {}, send: (id, packet) => { sent.push({id, packet}); return true; },
-    aid: () => { heals++; return { ok: true }; }
+  const party = createParty({
+    available: () => [peer, other],
+    local: () => ({ x: 3, y: 4 }),
+    notice() {},
+    send: (id, packet) => {
+      sent.push({ id, packet });
+      return true;
+    },
+    aid: () => {
+      heals++;
+      return { ok: true };
+    },
   });
   try {
     party.receive(peer, { op: 'invite', key });
@@ -38,5 +48,7 @@ test('party actions are bound to an accepted invitation, current route and one-u
     party.drop(peer.id);
     party.receive(peer, { op: 'aid', key, seq: 2 });
     assert.equal(heals, 1);
-  } finally { party.close(); }
+  } finally {
+    party.close();
+  }
 });

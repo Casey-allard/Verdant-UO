@@ -24,6 +24,8 @@ The three honesty levels (R2):
 | `SKILL-01` | `build` | Practice grants one tenth only below both the individual and aggregate caps | `App.growth_obeys_both_caps` |
 | `SHARD-02` | `build` | An empty shard request is refused | `App.empty_is_refused`, refuses with `invalid request` |
 | `ITEM-01` | `build` | An item or coin transfer requires a positive quantity fully covered by the available stack | `App.transfer_respects_balance` |
+| `LAW-01` | `build` | A frontier strike is ignored unless both characters have enrolled | `App.frontier_requires_mutual_consent` |
+| `LAW-02` | `build` | An enrolled pair in guarded territory triggers intervention and a wilderness pair can strike | `App.frontier_respects_guarded_ground` |
 
 ## Cited authorities
 
