@@ -1,0 +1,72 @@
+name: Verify the Greyhaven release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      check_public_site:
+        description: Play a fresh character on the public GitHub Pages build
+        type: boolean
+        default: false
+  deployment_status:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.event_name != 'deployment_status'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Test the game and transport
+        run: npm test
+      - name: Rebuild and verify the PRISM model
+        run: npm run verify:model
+      - name: Replay the certified Verdant Studio admission
+        run: node scripts/verify-studio.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Chromium for the browser smoke test
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Play at the Pages project subpath
+        run: python tests/pages_smoke.py
+
+  published-site:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.check_public_site) ||
+      (github.event_name == 'deployment_status' &&
+      github.event.deployment.environment == 'github-pages' &&
+      github.event.deployment_status.state == 'success' &&
+      github.event.deployment_status.environment_url != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.deployment.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Chromium for the browser smoke test
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Play from the published Pages URL
+        env:
+          PAGES_SMOKE_URL: ${{ github.event.deployment_status.environment_url || 'https://casey-allard.github.io/Verdant-UO/' }}
+        run: python tests/pages_smoke.py
